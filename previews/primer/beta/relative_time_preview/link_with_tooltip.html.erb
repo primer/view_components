@@ -5,9 +5,11 @@
   <%= render(Primer::Beta::RelativeTime.new(id: "relative-time", datetime: time, no_title: true)) %>
 <% end %>
 
-<script>
-  // When `<relative-time>`’s `title` changes, update `<tool-tip>` text.
-  document.getElementById("relative-time").addEventListener("relative-time-updated", ({newTitle}) => {
-    document.getElementById("tool-tip").textContent = newTitle
-  })
+<script data-preview-ids="relative-time tool-tip">
+  {
+    const [time, tooltip] = document.currentScript.dataset.previewIds.split(' ').map(id => document.getElementById(id))
+    time.addEventListener("relative-time-updated", ({newTitle}) => {
+      tooltip.textContent = newTitle
+    })
+  }
 </script>
