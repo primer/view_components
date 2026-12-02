@@ -74,7 +74,7 @@ module Primer
       # @param threshold [String] text
       # @param format [Symbol] select [auto, micro, elapsed]
       def compact_absolute(datetime: Time.now.utc.change(hour: 15, min: 4), threshold: "PT0S", format: :auto)
-        datetime = Time.iso8601(datetime) if datetime.is_a?(String)
+        datetime = Time.find_zone!("UTC").iso8601(datetime) if datetime.is_a?(String)
 
         render(Primer::Beta::RelativeTime.new(
                  datetime: datetime,
