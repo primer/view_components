@@ -169,6 +169,28 @@ class IntegrationAlphaActionBarTest < System::TestCase
     assert_equal 2, focused_item_index
   end
 
+  def test_reconnect_rebuilds_focus_zone
+    visit_preview(:default)
+    assert_items_visible(count: 9)
+
+    keyboard.type(:tab, :right, :right)
+    assert_equal 2, focused_item_index
+
+    mouse.click(x: 0, y: 0)
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      const bar = document.querySelector('action-bar')
+      const parent = bar.parentNode
+      const next = bar.nextSibling
+      bar.remove()
+      parent.insertBefore(bar, next)
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    JS
+    keyboard.type(:tab)
+
+    assert_equal 0, focused_item_index
+  end
+
   def focused_item_index
     page.evaluate_script(<<~JS)
       Array.from(document.querySelectorAll('[data-targets="action-bar.items"]')).indexOf(document.activeElement.closest('[data-targets="action-bar.items"]'))
