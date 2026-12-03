@@ -29,6 +29,7 @@ class ActionBarElement extends HTMLElement {
   @target moreMenu: ActionMenuElement
 
   #focusZoneAbortController: AbortController | null = null
+  #focusZoneInvoker: HTMLElement | null = null
   #pendingUpdate = false
 
   connectedCallback() {
@@ -45,6 +46,8 @@ class ActionBarElement extends HTMLElement {
   disconnectedCallback() {
     resizeObserver.unobserve(this)
     instersectionObserver.unobserve(this)
+    this.#focusZoneAbortController?.abort()
+    this.#focusZoneAbortController = null
   }
 
   menuItemClick(event: Event) {
@@ -108,9 +111,12 @@ class ActionBarElement extends HTMLElement {
       prevWasDivider = false
     }
 
-    // The focus zone's filter only depends on the visibility state written above, so when nothing
-    // changed a rebuild would produce the same zone while resetting the roving tabindex.
-    if (!changed && this.#focusZoneAbortController) return
+    // The focus zone's filter only depends on the visibility state written above and the menu
+    // invoker, so when neither changed a rebuild would produce the same zone while resetting the
+    // roving tabindex.
+    const invoker = this.moreMenu.invokerElement
+    if (!changed && this.#focusZoneAbortController && invoker === this.#focusZoneInvoker) return
+    this.#focusZoneInvoker = invoker
 
     if (this.#focusZoneAbortController) {
       this.#focusZoneAbortController.abort()
@@ -136,20 +142,32 @@ class ActionBarElement extends HTMLElement {
     const item = this.items[index]
     const menuItem = menuItems[index]
     if (!item || !menuItem) return false
-    if (item.style.visibility === 'visible' && menuItem.hidden) return false
-    item.style.setProperty('visibility', 'visible')
-    menuItem.hidden = true
-    return true
+    let changed = false
+    if (item.style.visibility !== 'visible') {
+      item.style.setProperty('visibility', 'visible')
+      changed = true
+    }
+    if (!menuItem.hidden) {
+      menuItem.hidden = true
+      changed = true
+    }
+    return changed
   }
 
   #hideItem(index: number, menuItems: NodeListOf<HTMLElement>): boolean {
     const item = this.items[index]
     const menuItem = menuItems[index]
     if (!item || !menuItem) return false
-    if (item.style.visibility === 'hidden' && !menuItem.hidden) return false
-    item.style.setProperty('visibility', 'hidden')
-    menuItem.hidden = false
-    return true
+    let changed = false
+    if (item.style.visibility !== 'hidden') {
+      item.style.setProperty('visibility', 'hidden')
+      changed = true
+    }
+    if (menuItem.hidden) {
+      menuItem.hidden = false
+      changed = true
+    }
+    return changed
   }
 
   get #menuItems(): NodeListOf<HTMLElement> {
