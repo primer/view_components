@@ -28,22 +28,15 @@ class IntegrationBetaRelativeTimeTest < System::TestCase
   private
 
   def assert_preview_text(expected, **params)
-    visit_preview(:compact_absolute, params)
-    element = find("relative-time[absolute-format='compact']")
-
-    # Freeze the browser clock only while the real element recalculates its display.
-    text = element.evaluate_script(<<~JS)
-      (() => {
-        const now = Date.now;
-        Date.now = () => Date.parse("2026-11-03T16:04:00Z");
-        try {
-          this.update();
-          return this.shadowRoot.textContent;
-        } finally {
-          Date.now = now;
-        }
-      })()
+    browser_page = page.driver.current_page
+    script_id = browser_page.evaluate_on_new_document(<<~JS)
+      Date.now = () => Date.parse("2026-11-03T16:04:00Z");
     JS
+
+    visit_preview(:compact_absolute, params)
+    text = find("relative-time[absolute-format='compact']").evaluate_script("this.shadowRoot.textContent")
     assert_equal expected, text
+  ensure
+    browser_page.remove_script_on_new_document(script_id) if script_id
   end
 end
