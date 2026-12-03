@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "uri"
 require "system/test_case"
 
 class IntegrationBetaRelativeTimeTest < System::TestCase
@@ -10,8 +11,11 @@ class IntegrationBetaRelativeTimeTest < System::TestCase
   end
 
   def test_renders_compact_absolute_time
-    datetime = Time.now.utc - 1.minute
-    visit_preview(:compact_absolute, datetime: datetime.iso8601)
+    datetime = (Time.now.utc - 1.minute).change(sec: 0)
+    datetime_input = datetime.strftime("%Y-%m-%dT%H:%M")
+    visit_preview(:compact_absolute, datetime: datetime_input)
+    actual_input = URI.decode_www_form(URI.parse(page.current_url).query).to_h.fetch("datetime")
+    assert_equal datetime_input, actual_input
 
     expected =
       if Time.now.utc.to_date == datetime.to_date
