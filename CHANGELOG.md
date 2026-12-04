@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.54.0
+
+### Minor Changes
+
+- [#4259](https://github.com/primer/view_components/pull/4259) [`4d54ee0`](https://github.com/primer/view_components/commit/4d54ee09f9f8ec8a9aebbd21a8ed890ee31b93fa) Thanks [@tay1orjones](https://github.com/tay1orjones)! - Add `absolute_format: :compact` to `Primer::Beta::RelativeTime`. When the element selects absolute output, it shows localized today with 12-hour time, or a date with its year and no time. Relative and duration output are unchanged.
+
 ## 0.53.5
 
 ### Patch Changes
