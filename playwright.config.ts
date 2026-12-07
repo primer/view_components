@@ -45,6 +45,7 @@ const config: PlaywrightTestConfig = {
   webServer: {
     command: 'script/dev',
     port: 4000,
+    reuseExistingServer: Boolean(process.env.CODESPACES) && !process.env.CI,
   },
 }
 
