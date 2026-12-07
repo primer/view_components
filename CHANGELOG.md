@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.54.0
+
+### Minor Changes
+
+- [#4259](https://github.com/primer/view_components/pull/4259) [`4d54ee0`](https://github.com/primer/view_components/commit/4d54ee09f9f8ec8a9aebbd21a8ed890ee31b93fa) Thanks [@tay1orjones](https://github.com/tay1orjones)! - Add `absolute_format: :compact` to `Primer::Beta::RelativeTime`. When the element selects absolute output, it shows localized today with 12-hour time, or a date with its year and no time. Relative and duration output are unchanged.
+
+### Patch Changes
+
+- [#4260](https://github.com/primer/view_components/pull/4260) [`d4f6f8c`](https://github.com/primer/view_components/commit/d4f6f8cb52e0c2aaa4947b7295a994d00c7dabf8) Thanks [@tay1orjones](https://github.com/tay1orjones)! - Keep AutoComplete results anchored and within the visible viewport when their input is visible. Preserve manually scrolled results when the popup updates.
+
 ## 0.53.5
 
 ### Patch Changes
