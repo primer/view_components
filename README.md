@@ -29,6 +29,12 @@ The Primer team continues to focus its resources on strategic investments that h
 
 Visit [https://primer.style/components/](https://primer.style/components/) to view documentation.
 
+## Run Lookbook in Codespaces
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/primer/view_components?quickstart=1)
+
+Lookbook starts automatically and opens in your browser. To test a pull request, open the pull request, select **Code**, then create a codespace on its branch.
+
 _Note: This library is under active pre-1.0 development. Breaking changes are likely in patch releases._
 
 ## License

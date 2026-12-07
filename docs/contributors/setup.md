@@ -2,6 +2,10 @@
 
 The easiest way to get started contributing to Primer ViewComponents is with [Codespaces](https://github.com/features/codespaces), Codespace environments come fully set up for development.
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/primer/view_components?quickstart=1)
+
+When you open a codespace, Lookbook starts automatically and opens in your browser. To test a pull request, select **Code** on the pull request, then **Codespaces**, then create a codespace on its branch. To share the preview, change the visibility of port 4000 in the **Ports** tab.
+
 ## Setup for local development
 
 1. Clone `git@github.com:primer/view_components.git`

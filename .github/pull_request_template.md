@@ -45,6 +45,8 @@ Closes # (type the GitHub issue number after #)
 - **No new axe scan violation** - This change does not introduce any new [axe scan](https://thehub.github.com/epd/engineering/dev-practicals/frontend/accessibility/readiness-routine/development/#axe-scans) violations.
 - **New axe violation** - This change introduces a new [axe scan](https://thehub.github.com/epd/engineering/dev-practicals/frontend/accessibility/readiness-routine/development/#axe-scans) violation. Please describe why the violation cannot be resolved below.
 
+To test this branch in Lookbook, select **Code** on this pull request, then **Codespaces**, then create a codespace. Lookbook starts automatically.
+
 ### Merge checklist
 
 - [ ] Added/updated tests

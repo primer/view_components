@@ -13,6 +13,7 @@
   },
   "onCreateCommand": ".devcontainer/on-create-command.sh",
   "postCreateCommand": ".devcontainer/post-create-command.sh",
+  "postAttachCommand": ".devcontainer/post-attach-command.sh",
   "customizations": {
     "settings": {
       "files.watcherExclude": {
@@ -40,7 +41,12 @@
   "appPort": [4000],
   "portsAttributes": {
     "4000": {
-      "label": "demo"
+      "label": "demo",
+      "onAutoForward": "openBrowser"
+    },
+    "3036": {
+      "label": "vite",
+      "onAutoForward": "silent"
     }
   },
   "hostRequirements": {
