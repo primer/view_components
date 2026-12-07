@@ -270,7 +270,7 @@ GEM
       byebug (~> 12.0)
       pry (>= 0.13, < 0.16)
     public_suffix (7.1.0)
-    puma (8.0.2)
+    puma (8.1.4)
       nio4r (~> 2.0)
     racc (1.8.1)
     rack (3.1.24)
@@ -399,7 +399,7 @@ DEPENDENCIES
   openssl (>= 3.4)
   primer_view_components!
   pry-byebug
-  puma (~> 8.0.2)
+  puma (~> 8.1.4)
   rack-cors
   railties (= 7.2.2.1)
   rake (~> 13.4)
