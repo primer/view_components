@@ -2,6 +2,8 @@
 import path from 'node:path'
 import type {PlaywrightTestConfig} from '@playwright/test'
 
+const isDevContainer = Boolean(process.env.PRIMER_DEV_CONTAINER) && !process.env.CI
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -43,9 +45,9 @@ const config: PlaywrightTestConfig = {
   ],
 
   webServer: {
-    command: 'bash .devcontainer/playwright-server.sh',
+    command: isDevContainer ? 'bash .devcontainer/playwright-server.sh' : 'script/dev',
     url: 'http://127.0.0.1:4000/healthz',
-    reuseExistingServer: Boolean(process.env.PRIMER_DEV_CONTAINER) && !process.env.CI,
+    reuseExistingServer: isDevContainer,
   },
 }
 
