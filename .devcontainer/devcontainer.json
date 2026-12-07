@@ -14,6 +14,9 @@
   "onCreateCommand": ".devcontainer/on-create-command.sh",
   "postCreateCommand": ".devcontainer/post-create-command.sh",
   "postAttachCommand": ".devcontainer/post-attach-command.sh",
+  "containerEnv": {
+    "PRIMER_DEV_CONTAINER": "true"
+  },
   "customizations": {
     "settings": {
       "files.watcherExclude": {
@@ -37,8 +40,6 @@
       "hex-ci.stylelint-plus"
     ]
   },
-  "forwardPorts": [4000],
-  "appPort": [4000],
   "portsAttributes": {
     "4000": {
       "label": "demo",

@@ -43,9 +43,9 @@ const config: PlaywrightTestConfig = {
   ],
 
   webServer: {
-    command: 'script/dev',
-    port: 4000,
-    reuseExistingServer: Boolean(process.env.CODESPACES) && !process.env.CI,
+    command: 'bash .devcontainer/playwright-server.sh',
+    url: 'http://127.0.0.1:4000/healthz',
+    reuseExistingServer: Boolean(process.env.PRIMER_DEV_CONTAINER) && !process.env.CI,
   },
 }
 
