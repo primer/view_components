@@ -46,7 +46,7 @@ const config: PlaywrightTestConfig = {
 
   webServer: {
     command: isDevContainer ? 'bash .devcontainer/playwright-server.sh' : 'script/dev',
-    url: 'http://127.0.0.1:4000/healthz',
+    ...(isDevContainer ? {url: 'http://127.0.0.1:4000/healthz'} : {port: 4000}),
     reuseExistingServer: isDevContainer,
   },
 }
