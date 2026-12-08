@@ -1,0 +1,131 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "minitest/autorun"
+require "open3"
+require "socket"
+require "tmpdir"
+
+class StopExistingProcessesTest < Minitest::Test
+  SCRIPT = File.expand_path("../../../script/stop-existing-processes", __dir__)
+
+  def setup
+    @directory = Dir.mktmpdir("stop-processes-test", File.expand_path("../../..", __dir__))
+    FileUtils.mkdir_p(File.join(@directory, "bin"))
+    FileUtils.mkdir_p(File.join(@directory, "demo", "tmp", "pids"))
+    FileUtils.touch(File.join(@directory, "demo", "tmp", "pids", "css-ready"))
+    write_executable("bin/overmind", <<~SH)
+      printf '%s\\n' "$*" >> "$OVERMIND_ARGS"
+      if [ "$1" = "status" ]; then
+        if [ "$STATUS_FAIL" = "1" ]; then exit 70; fi
+        if [ -e "$QUIT_MARKER" ]; then
+          count=0
+          [ -f "$STATUS_COUNT" ] && count=$(cat "$STATUS_COUNT")
+          count=$((count + 1))
+          printf '%s' "$count" > "$STATUS_COUNT"
+          if [ ! -e ./.overmind.sock ]; then touch "$EARLY_SOCKET_REMOVAL"; fi
+          [ "$count" -gt "$STATUS_BUSY_COUNT" ] && exit 1
+        fi
+        exit 0
+      fi
+      if [ "$1" = "quit" ]; then
+        [ "$QUIT_STATUS" -eq 0 ] || exit "$QUIT_STATUS"
+        touch "$QUIT_MARKER"
+        exit 0
+      fi
+    SH
+  end
+
+  def teardown
+    stop_unrelated_process
+    FileUtils.remove_entry(@directory)
+  end
+
+  def test_removes_stale_pidfiles_without_signaling_reused_pids
+    @unrelated_pid = Process.spawn("sleep", "60")
+    File.write(File.join(@directory, "demo", "tmp", "pids", "css.pid"), "#{@unrelated_pid}\n")
+    UNIXServer.new(File.join(@directory, ".overmind.sock")).close
+
+    _stdout, stderr, status = run_script
+
+    assert status.success?, stderr
+    assert Process.kill(0, @unrelated_pid), "the process referenced by the stale pidfile must survive"
+    refute_path_exists File.join(@directory, "demo", "tmp", "pids", "css.pid")
+    refute_path_exists File.join(@directory, "demo", "tmp", "pids", "css-ready")
+    refute_path_exists File.join(@directory, ".overmind.sock")
+    refute_path_exists File.join(@directory, "socket-removed-early")
+    assert_includes File.read(File.join(@directory, "overmind-args")), "quit --socket ./.overmind.sock\n"
+    assert_equal "3", File.read(File.join(@directory, "status-count"))
+  end
+
+  def test_keeps_the_socket_and_pidfiles_when_quit_fails
+    UNIXServer.new(File.join(@directory, ".overmind.sock")).close
+    pidfile = File.join(@directory, "demo", "tmp", "pids", "css.pid")
+    File.write(pidfile, "123\n")
+
+    _stdout, stderr, status = run_script(quit_status: 31)
+
+    assert_equal 31, status.exitstatus
+    assert_includes stderr, "Could not stop Overmind"
+    assert_path_exists File.join(@directory, ".overmind.sock")
+    assert_path_exists pidfile
+  end
+
+  def test_removes_a_stale_socket_that_refuses_connections
+    socket_path = File.join(@directory, ".overmind.sock")
+    UNIXServer.new(socket_path).close
+
+    _stdout, stderr, status = run_script(status_fail: true)
+
+    assert status.success?, stderr
+    refute_path_exists socket_path
+  end
+
+  def test_keeps_a_live_socket_when_overmind_cannot_verify_it
+    socket_path = File.join(@directory, ".overmind.sock")
+    server = UNIXServer.new(socket_path)
+
+    _stdout, stderr, status = run_script(status_fail: true)
+
+    refute status.success?
+    assert_includes stderr, "Could not verify Overmind"
+    assert_path_exists socket_path
+  ensure
+    server&.close
+  end
+
+  private
+
+  def run_script(quit_status: 0, status_fail: false, status_busy_count: 2)
+    Open3.capture3(
+      {
+        "PATH" => "#{File.join(@directory, 'bin')}:#{ENV.fetch('PATH')}",
+        "OVERMIND_ARGS" => File.join(@directory, "overmind-args"),
+        "QUIT_MARKER" => File.join(@directory, "quit"),
+        "QUIT_STATUS" => quit_status.to_s,
+        "STATUS_FAIL" => status_fail ? "1" : "0",
+        "STATUS_BUSY_COUNT" => status_busy_count.to_s,
+        "STATUS_COUNT" => File.join(@directory, "status-count"),
+        "EARLY_SOCKET_REMOVAL" => File.join(@directory, "socket-removed-early")
+      },
+      "bash",
+      SCRIPT,
+      chdir: @directory
+    )
+  end
+
+  def write_executable(path, body)
+    full_path = File.join(@directory, path)
+    File.write(full_path, "#!/bin/sh\n#{body}\n")
+    FileUtils.chmod(0o755, full_path)
+  end
+
+  def stop_unrelated_process
+    return unless @unrelated_pid
+
+    Process.kill("TERM", @unrelated_pid)
+    Process.wait(@unrelated_pid)
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  end
+end

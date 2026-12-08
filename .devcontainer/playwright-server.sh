@@ -1,7 +1,7 @@
 #!/bin/bash
 
-until curl --fail --silent --output /dev/null --max-time 2 http://localhost:4000/healthz; do
-  sleep 1
-done
+set -e
 
-exec sleep infinity
+"$(dirname -- "${BASH_SOURCE[0]}")/post-attach-command.sh"
+echo "LOOKBOOK_PLAYWRIGHT_READY"
+exec tail -f /dev/null

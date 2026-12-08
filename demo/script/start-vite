@@ -1,4 +1,7 @@
 #! /bin/bash
 
+set -e
+
+mkdir -p tmp/pids
 echo $$ > tmp/pids/vite.pid
 exec bin/vite dev

@@ -1,0 +1,240 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "minitest/autorun"
+require "rbconfig"
+require "tmpdir"
+require "timeout"
+
+class DevScriptTest < Minitest::Test
+  SCRIPT = File.expand_path("../../../script/dev", __dir__)
+
+  def setup
+    @directory = Dir.mktmpdir("dev-script-test", File.expand_path("../../..", __dir__))
+    FileUtils.mkdir_p(File.join(@directory, "bin"))
+    FileUtils.mkdir_p(File.join(@directory, "script"))
+    FileUtils.mkdir_p(File.join(@directory, "demo", "app", "assets", "builds"))
+    FileUtils.mkdir_p(File.join(@directory, "demo", "tmp", "pids"))
+
+    write_executable("bin/git", 'printf "%s\\n" "$TEST_LOCK"')
+    write_executable("bin/flock", <<~RUBY, interpreter: RbConfig.ruby)
+      file = File.for_fd(Integer(ARGV.last))
+      if ARGV.first == "-u"
+        exit(file.flock(File::LOCK_UN) ? 0 : 1)
+      end
+      conflict_code = Integer(ARGV[ARGV.index("-E") + 1])
+      exit(file.flock(File::LOCK_EX | File::LOCK_NB) ? 0 : conflict_code)
+    RUBY
+    write_executable("bin/curl", <<~SH)
+      #!/bin/sh
+      url=
+      for arg do url=$arg; done
+      case "$url" in
+        */healthz*)
+          if [ -e "$HEALTH_MARKER" ]; then
+            printf 'primer-view-components\\n200'
+            exit 0
+          fi
+          exit 7
+          ;;
+        */@vite/client)
+          [ -e "$VITE_MARKER" ] && exit 0
+          exit 7
+          ;;
+        *) exit 7 ;;
+      esac
+    SH
+    write_executable("bin/overmind", <<~SH)
+      #!/bin/sh
+      if [ "$1" = "start" ]; then
+        echo started >> "$START_MARKER"
+        echo "$*" >> "$OVERMIND_ARGS"
+        while [ ! -e "$READY_TRIGGER" ]; do sleep 0.1; done
+        touch "$HEALTH_MARKER" "$VITE_MARKER" "$CSS_READY_FILE"
+        while [ ! -e "$STOP_TRIGGER" ]; do sleep 0.1; done
+        exit 0
+      fi
+      exit 0
+    SH
+    write_executable("bin/bundle", "exit 0")
+    write_executable("bin/npm", "exit 0")
+    write_executable("script/stop-existing-processes", 'echo stopped >> "$STOP_MARKER"')
+    File.write(File.join(@directory, "demo", "app", "assets", "builds", "application.css"), "css")
+  end
+
+  def teardown
+    release_and_wait
+    FileUtils.remove_entry(@directory)
+  end
+
+  def test_manual_start_and_attachment_start_share_one_startup_lock
+    env = script_env
+    first = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: log_path, err: [:child, :out])
+
+    begin
+      Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+    rescue Timeout::Error
+      flunk "server did not start: #{File.read(log_path)}"
+    end
+
+    second = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: log_path, err: [:child, :out])
+    sleep 0.3
+    assert_nil Process.waitpid(second, Process::WNOHANG)
+
+    FileUtils.touch ready_trigger
+    second_status = Timeout.timeout(10) { Process.wait2(second).last }
+    assert second_status.success?
+    assert_equal "started\n", File.read(start_marker)
+    assert_equal "stopped\n", File.read(stop_marker)
+
+    FileUtils.touch stop_trigger
+    first_status = Timeout.timeout(10) { Process.wait2(first).last }
+    assert first_status.success?
+  ensure
+    [first, second].compact.each do |pid|
+      begin
+        Process.wait(pid)
+      rescue Errno::ECHILD
+        nil
+      end
+    end
+  end
+
+  def test_inherited_startup_lock_is_released_when_the_server_is_ready
+    pid = nil
+    File.open(File.join(@directory, "lock"), "w") do |lock|
+      assert lock.flock(File::LOCK_EX | File::LOCK_NB)
+      env = script_env.merge("LOOKBOOK_START_LOCK_HELD" => "1")
+      options = { chdir: @directory, out: log_path, err: [:child, :out] }
+      options[9] = lock
+      pid = Process.spawn(env, "bash", SCRIPT, options)
+
+      Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+      FileUtils.touch ready_trigger
+      File.open(File.join(@directory, "lock"), "w") do |contender|
+        Timeout.timeout(10) { sleep 0.1 until contender.flock(File::LOCK_EX | File::LOCK_NB) }
+      end
+
+      assert_nil Process.waitpid(pid, Process::WNOHANG)
+    end
+  ensure
+    FileUtils.touch(ready_trigger)
+    FileUtils.touch(stop_trigger)
+    begin
+      Process.wait(pid) if pid
+    rescue Errno::ECHILD
+      nil
+    end
+  end
+
+  def test_debug_start_stops_when_interrupted_before_assets_are_ready
+    write_executable("bin/overmind", <<~SH)
+      case "$1" in
+        start) touch "$START_MARKER" ;;
+        quit) touch "$QUIT_MARKER" ;;
+      esac
+    SH
+    env = script_env.merge("QUIT_MARKER" => File.join(@directory, "quit"))
+    pid = Process.spawn(env, "bash", SCRIPT, "--debug", chdir: @directory, out: log_path, err: [:child, :out])
+
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+    sleep 0.3
+    Process.kill("TERM", pid)
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+    pid = nil
+
+    assert_equal 143, status.exitstatus
+    assert_path_exists env.fetch("QUIT_MARKER")
+  ensure
+    if pid
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
+  end
+
+  def test_outside_devcontainer_keeps_the_direct_overmind_start
+    env = script_env
+    env.delete("PRIMER_DEV_CONTAINER")
+    FileUtils.touch ready_trigger
+    FileUtils.touch stop_trigger
+
+    status = Timeout.timeout(10) do
+      pid = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: File::NULL, err: File::NULL)
+      Process.wait2(pid).last
+    end
+
+    assert status.success?
+    assert_equal "start\n", File.read(File.join(@directory, "overmind-args"))
+    refute_path_exists File.join(@directory, "lock")
+  end
+
+  def test_ci_keeps_the_direct_overmind_start
+    env = script_env
+    env["CI"] = "true"
+    FileUtils.touch ready_trigger
+    FileUtils.touch stop_trigger
+
+    pid = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: File::NULL, err: File::NULL)
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+
+    assert status.success?
+    assert_equal "start\n", File.read(File.join(@directory, "overmind-args"))
+    refute_path_exists File.join(@directory, "lock")
+  end
+
+  private
+
+  def start_marker
+    File.join(@directory, "started")
+  end
+
+  def stop_marker
+    File.join(@directory, "stopped")
+  end
+
+  def ready_trigger
+    File.join(@directory, "ready")
+  end
+
+  def stop_trigger
+    File.join(@directory, "stop")
+  end
+
+  def log_path
+    File.join(@directory, "dev.log")
+  end
+
+  def write_executable(path, body, interpreter: "/bin/sh")
+    full_path = File.join(@directory, path)
+    File.write(full_path, "#!#{interpreter}\n#{body}\n")
+    FileUtils.chmod(0o755, full_path)
+  end
+
+  def script_env
+    {
+      "PATH" => "#{File.join(@directory, 'bin')}:#{ENV.fetch('PATH')}",
+      "LOOKBOOK_ROOT" => @directory,
+      "LOOKBOOK_PORT" => "0",
+      "PRIMER_DEV_CONTAINER" => "true",
+      "CI" => nil,
+      "TEST_LOCK" => File.join(@directory, "lock"),
+      "HEALTH_MARKER" => File.join(@directory, "healthy"),
+      "VITE_MARKER" => File.join(@directory, "vite-ready"),
+      "CSS_READY_FILE" => File.join(@directory, "demo", "tmp", "pids", "css-ready"),
+      "START_MARKER" => start_marker,
+      "OVERMIND_ARGS" => File.join(@directory, "overmind-args"),
+      "STOP_MARKER" => stop_marker,
+      "READY_TRIGGER" => ready_trigger,
+      "STOP_TRIGGER" => stop_trigger
+    }
+  end
+
+  def release_and_wait
+    FileUtils.touch(ready_trigger) if File.exist?(@directory)
+    FileUtils.touch(stop_trigger) if File.exist?(@directory)
+  end
+end

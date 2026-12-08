@@ -1,4 +1,12 @@
 #! /bin/bash
 
+set -e
+
+mkdir -p tmp/pids
 echo $$ > tmp/pids/css.pid
+if [ -n "${PRIMER_DEV_CONTAINER:-}" ] && [ -z "${CI:-}" ]; then
+  mkdir -p app/assets/builds
+  npm run build:css
+  touch tmp/pids/css-ready
+fi
 exec npm run build:css -- --watch

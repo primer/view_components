@@ -46,8 +46,8 @@ const config: PlaywrightTestConfig = {
 
   webServer: {
     command: isDevContainer ? 'bash .devcontainer/playwright-server.sh' : 'script/dev',
-    ...(isDevContainer ? {url: 'http://127.0.0.1:4000/healthz'} : {port: 4000}),
-    reuseExistingServer: isDevContainer,
+    ...(isDevContainer ? {wait: {stdout: /LOOKBOOK_PLAYWRIGHT_READY/}, timeout: 10 * 60 * 1000} : {port: 4000}),
+    reuseExistingServer: false,
   },
 }
 

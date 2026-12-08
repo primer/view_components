@@ -1,17 +1,59 @@
-#! /bin/bash
+#!/bin/bash
 
-overmind stop
-rm .overmind.sock
+set -euo pipefail
 
-pidfiles=(demo/tmp/pids/css.pid demo/tmp/pids/vite.pid demo/tmp/pids/server.pid)
+socket=./.overmind.sock
+remove_stale_socket() {
+  ruby -rsocket -e '
+    path = ARGV.fetch(0)
+    begin
+      original = File.lstat(path)
+      abort "Could not verify Overmind at #{path}; not removing the socket." unless original.socket?
+      begin
+        UNIXSocket.new(path).close
+        abort "Could not verify Overmind at #{path}; not removing the socket."
+      rescue Errno::ECONNREFUSED
+        current = File.lstat(path)
+        abort "Overmind socket changed while checking #{path}." unless [current.dev, current.ino] == [original.dev, original.ino]
+        File.unlink(path)
+      end
+    rescue Errno::ENOENT
+      # The socket disappeared while it was being checked.
+    end
+  ' "$socket"
+}
+
+if [ -e "$socket" ]; then
+  if ! overmind status --socket "$socket" >/dev/null 2>&1; then
+    remove_stale_socket
+  else
+    quit_status=0
+    overmind quit --socket "$socket" || quit_status=$?
+    if [ "$quit_status" -ne 0 ]; then
+      echo "Could not stop Overmind at $socket; not removing the socket." >&2
+      exit "$quit_status"
+    fi
+
+    stopped=0
+    for ((attempt = 0; attempt < 100; attempt++)); do
+      if ! overmind status --socket "$socket" >/dev/null 2>&1; then
+        stopped=1
+        break
+      fi
+      sleep 0.1
+    done
+
+    if [ "$stopped" -ne 1 ]; then
+      echo "Overmind at $socket did not stop." >&2
+      exit 1
+    fi
+    remove_stale_socket
+  fi
+fi
+
+pidfiles=(demo/tmp/pids/css.pid demo/tmp/pids/vite.pid demo/tmp/pids/server.pid demo/tmp/pids/css-ready)
 
 for pidfile in "${pidfiles[@]}"
 do
-  if [ -f $pidfile ]; then
-    pid=$(cat $pidfile)
-    name=$(basename "$pidfile" .pid)
-    echo "Stopping existing $name process with pid $pid"
-    kill -9 $pid
-    rm $pidfile
-  fi
+  rm -f "$pidfile"
 done

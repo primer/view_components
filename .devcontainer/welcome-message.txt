@@ -3,7 +3,8 @@
 
 👢 Your environment is all set up and bootstrapped.
 
-🚀 Lookbook starts automatically and opens in your browser.
+🚀 When you open the codespace in your browser or VS Code, Lookbook starts
+   automatically and opens in your browser.
    If it stops, run script/dev to start it again on port 4000.
 
 ❔ Having other problems? Open an issue in the repo for support!

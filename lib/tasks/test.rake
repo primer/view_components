@@ -56,7 +56,8 @@ namespace :test do
     t.libs << "test"
     t.libs << "lib"
     t.test_files = FileList[
-      "test/lib/**/*_test.rb"
+      "test/lib/**/*_test.rb",
+      "test/controllers/**/*_test.rb"
     ]
   end
 

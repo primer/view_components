@@ -17,6 +17,8 @@
   "containerEnv": {
     "PRIMER_DEV_CONTAINER": "true"
   },
+  // Forward Vite explicitly so its auto-forward action does not suppress Lookbook's.
+  "forwardPorts": [3036],
   "customizations": {
     "settings": {
       "files.watcherExclude": {
@@ -47,7 +49,7 @@
     },
     "3036": {
       "label": "vite",
-      "onAutoForward": "silent"
+      "onAutoForward": "ignore"
     }
   },
   "hostRequirements": {
