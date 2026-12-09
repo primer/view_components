@@ -33,7 +33,8 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
       libxrandr2 \
       libxshmfence1 \
       xdg-utils \
-      tmux
+      tmux \
+      util-linux
 
 # Install overmind
 RUN curl --fail --location --output /usr/bin/overmind.gz https://github.com/DarthSim/overmind/releases/download/v2.4.0/overmind-v2.4.0-linux-amd64.gz && \

@@ -1,4 +1,13 @@
 #! /bin/bash
 
+set -e
+
+vite_bin=./node_modules/.bin/vite
+if [ ! -x "$vite_bin" ]; then
+  echo "Vite is not installed in demo/node_modules. Run script/setup from the repository root." >&2
+  exit 1
+fi
+
+mkdir -p tmp/pids
 echo $$ > tmp/pids/vite.pid
-exec bin/vite dev
+VITE_RUBY_VITE_BIN_PATH="$vite_bin" exec bin/vite dev

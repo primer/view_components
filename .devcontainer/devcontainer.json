@@ -13,6 +13,12 @@
   },
   "onCreateCommand": ".devcontainer/on-create-command.sh",
   "postCreateCommand": ".devcontainer/post-create-command.sh",
+  "postAttachCommand": ".devcontainer/post-attach-command.sh",
+  "containerEnv": {
+    "PRIMER_DEV_CONTAINER": "true"
+  },
+  // Forward Vite explicitly so its auto-forward action does not suppress Lookbook's.
+  "forwardPorts": [3036],
   "customizations": {
     "settings": {
       "files.watcherExclude": {
@@ -36,11 +42,14 @@
       "hex-ci.stylelint-plus"
     ]
   },
-  "forwardPorts": [4000],
-  "appPort": [4000],
   "portsAttributes": {
     "4000": {
-      "label": "demo"
+      "label": "demo",
+      "onAutoForward": "openBrowser"
+    },
+    "3036": {
+      "label": "vite",
+      "onAutoForward": "ignore"
     }
   },
   "hostRequirements": {

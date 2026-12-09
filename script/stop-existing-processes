@@ -1,17 +1,229 @@
-#! /bin/bash
+#!/bin/bash
 
-overmind stop
-rm .overmind.sock
+set -euo pipefail
 
-pidfiles=(demo/tmp/pids/css.pid demo/tmp/pids/vite.pid demo/tmp/pids/server.pid)
+if [ "${1:-}" = "--managed" ]; then
+  network=unix
+  socket=./.overmind.sock
+else
+  # Read the same environment files as Overmind start, without sourcing them in Bash.
+  config=$(overmind run sh -c 'printf "%s\n%s" "${OVERMIND_NETWORK:-unix}" "${OVERMIND_SOCKET:-./.overmind.sock}"')
+  network=${config%%$'\n'*}
+  socket=${config#*$'\n'}
+fi
+overmind_args=(--network "$network" --socket "$socket")
+
+remove_stale_socket() {
+  ruby -rsocket -e '
+    path = ARGV.fetch(0)
+    begin
+      original = File.lstat(path)
+      abort "Could not verify Overmind at #{path}; not removing the socket." unless original.socket?
+      begin
+        UNIXSocket.new(path).close
+        abort "Could not verify Overmind at #{path}; not removing the socket."
+      rescue Errno::ECONNREFUSED
+        current = File.lstat(path)
+        abort "Overmind socket changed while checking #{path}." unless [current.dev, current.ino] == [original.dev, original.ino]
+        File.unlink(path)
+      end
+    rescue Errno::ENOENT
+      # The socket disappeared while it was being checked.
+    end
+  ' "$socket"
+}
+
+if [ "$network" != unix ] || [ -e "$socket" ]; then
+  if ! overmind status "${overmind_args[@]}" >/dev/null 2>&1; then
+    if [ "$network" = unix ]; then remove_stale_socket; fi
+  else
+    quit_status=0
+    overmind quit "${overmind_args[@]}" || quit_status=$?
+    if [ "$quit_status" -ne 0 ]; then
+      echo "Could not stop Overmind at $socket; not removing the socket." >&2
+      exit "$quit_status"
+    fi
+
+    stopped=0
+    for ((attempt = 0; attempt < 100; attempt++)); do
+      if ! overmind status "${overmind_args[@]}" >/dev/null 2>&1; then
+        stopped=1
+        break
+      fi
+      sleep 0.1
+    done
+
+    if [ "$stopped" -ne 1 ]; then
+      echo "Overmind at $socket did not stop." >&2
+      exit 1
+    fi
+    if [ "$network" = unix ]; then remove_stale_socket; fi
+  fi
+fi
+
+pidfiles=(demo/tmp/pids/css.pid demo/tmp/pids/vite.pid demo/tmp/pids/server.pid demo/tmp/pids/css-ready)
+
+pid_is_owned_app() {
+  local pid=$1
+  local pidfile=$2
+  local command
+  local process_directory
+  local demo_directory
+  local -a command_args
+  local arg arg0 arg1 arg2 arg3
+
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  command_args=()
+  if [ -r "/proc/$pid/cmdline" ]; then
+    while IFS= read -r -d '' arg; do command_args+=("$arg"); done < "/proc/$pid/cmdline" 2>/dev/null || return 1
+  else
+    command=$(ps -ww -p "$pid" -o command= 2>/dev/null) || return 1
+    read -r -a command_args <<<"$command"
+  fi
+  arg0=${command_args[0]:-}
+  arg1=${command_args[1]:-}
+  arg2=${command_args[2]:-}
+  arg3=${command_args[3]:-}
+
+  case "$pidfile" in
+    demo/tmp/pids/css.pid)
+      if {
+        [[ "${arg0##*/}" =~ ^(bash|sh)$ ]] &&
+          [[ "$arg1" == "script/start-css" || "$arg1" == */script/start-css ]]
+      } || {
+        [[ "${arg0##*/}" == "npm" && "$arg1" == "run" && "$arg2" == "build:css" ]]
+      } || {
+        [[ "$arg0" == "npm run build:css" || "$arg0" == "npm run build:css "* ]]
+      } || {
+        [[ "${arg0##*/}" == "node" && "${arg1##*/}" == "npm-cli.js" && "$arg2" == "run" && "$arg3" == "build:css" ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
+    demo/tmp/pids/vite.pid)
+      if {
+        [[ "${arg0##*/}" == "vite" && ( "$arg1" == "dev" || "$arg1" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "node" && ( "$arg1" == */vite/bin/vite.js || "$arg1" == */node_modules/.bin/vite ) &&
+          ( "$arg2" == "dev" || "$arg2" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "npm" && "$arg1" == "exec" && "$arg2" == "vite" && "$arg3" == "--mode" ]]
+      } || {
+        [[ "$arg0" == "npm exec vite --mode "* ]]
+      } || {
+        [[ "${arg0##*/}" == "node" && "${arg1##*/}" == "npx-cli.js" && "$arg2" == "vite" && "$arg3" == "--mode" ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "vite" && ( "$arg2" == "dev" || "$arg2" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" =~ ^(bash|sh)$ && ( "$arg1" == "script/start-vite" || "$arg1" == */script/start-vite ) ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
+    demo/tmp/pids/server.pid)
+      if {
+        [[ "${arg0##*/}" == "rails" && ( "$arg1" == "server" || "$arg1" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "rails" && ( "$arg2" == "server" || "$arg2" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "bundle" && "$arg1" == "exec" &&
+          "${arg2##*/}" == "rails" && ( "$arg3" == "server" || "$arg3" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "puma" ]]
+      } || {
+        [[ "$arg0" =~ ^puma\ [0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*\ \( ]]
+      } || {
+        [[ "${arg0##*/}" == "bundle" && "$arg1" == "exec" && "${arg2##*/}" == "puma" ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "puma" ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
+    *) return 1 ;;
+  esac
+
+  demo_directory=$(cd demo && pwd -P)
+  if [ -e "/proc/$pid/cwd" ]; then
+    process_directory=$(readlink "/proc/$pid/cwd" 2>/dev/null) || process_directory=""
+  else
+    process_directory=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  fi
+  if [ -z "$process_directory" ]; then
+    echo "Could not verify the process directory for PID $pid; not removing $pidfile." >&2
+    return 2
+  fi
+  [ "$process_directory" = "$demo_directory" ]
+}
+
+stop_owned_app() {
+  local pid=$1
+  local pidfile=$2
+  local attempt state
+
+  if pid_is_owned_app "$pid" "$pidfile"; then
+    kill -TERM "$pid" 2>/dev/null || true
+    # Linux can clear cmdline or cwd before the process closes its listeners.
+    for ((attempt = 0; attempt < 50; attempt++)); do
+      if ! kill -0 "$pid" 2>/dev/null ||
+        { state=$(ps -p "$pid" -o stat= 2>/dev/null) && [[ "$state" =~ ^[[:space:]]*Z ]]; }; then
+        return 0
+      fi
+      sleep 0.1
+    done
+    echo "Process $pid did not stop; not removing $pidfile." >&2
+    return 1
+  else
+    if [ "$?" -eq 2 ]; then
+      return 1
+    fi
+  fi
+  return 0
+}
+
+stop_app_process() {
+  local pidfile=$1
+  local pid descendants child
+
+  [ -f "$pidfile" ] || return 0
+  pid=$(<"$pidfile")
+  if [ "$pidfile" = "demo/tmp/pids/vite.pid" ] && pid_is_owned_app "$pid" "$pidfile"; then
+    # npm can leave a shell between the launcher and the Node process.
+    descendants=$(ps -ax -o pid=,ppid= | awk -v root="$pid" '
+      { parent[$1] = $2 }
+      END {
+        for (pid in parent) {
+          for (p = parent[pid]; p > 1; p = parent[p]) {
+            if (p == root) { print pid; break }
+          }
+        }
+      }
+    ')
+    for child in $descendants; do
+      stop_owned_app "$child" "$pidfile"
+    done
+  fi
+  stop_owned_app "$pid" "$pidfile" || return
+  if [ "$pidfile" = "demo/tmp/pids/vite.pid" ]; then
+    local port=${VITE_RUBY_PORT:-3036}
+    if (exec 8<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null ||
+      (exec 8<>"/dev/tcp/::1/$port") 2>/dev/null; then
+      echo "Vite port $port is still in use. Stop the listener before restarting; not removing $pidfile." >&2
+      return 1
+    fi
+  fi
+}
 
 for pidfile in "${pidfiles[@]}"
 do
-  if [ -f $pidfile ]; then
-    pid=$(cat $pidfile)
-    name=$(basename "$pidfile" .pid)
-    echo "Stopping existing $name process with pid $pid"
-    kill -9 $pid
-    rm $pidfile
+  if [ "$pidfile" != "demo/tmp/pids/css-ready" ]; then
+    stop_app_process "$pidfile"
   fi
+  rm -f "$pidfile"
 done
