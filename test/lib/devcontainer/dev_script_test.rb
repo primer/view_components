@@ -130,6 +130,62 @@ class DevScriptTest < Minitest::Test
     end
   end
 
+  def test_term_reacquires_the_startup_lock_until_overmind_stops
+    write_executable("bin/overmind", <<~SH)
+      case "$1" in
+        start)
+          touch "$START_MARKER"
+          while [ ! -e "$READY_TRIGGER" ]; do sleep 0.1; done
+          touch "$HEALTH_MARKER" "$VITE_MARKER" "$CSS_READY_FILE"
+          while [ ! -e "$STOP_TRIGGER" ]; do sleep 0.1; done
+          ;;
+        quit)
+          touch "$QUIT_MARKER"
+          while [ ! -e "$QUIT_TRIGGER" ]; do sleep 0.1; done
+          touch "$STOP_TRIGGER"
+          ;;
+      esac
+    SH
+    env = script_env.merge(
+      "QUIT_MARKER" => File.join(@directory, "quit"),
+      "QUIT_TRIGGER" => File.join(@directory, "quit-trigger")
+    )
+    pid = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: log_path, err: [:child, :out])
+
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+    FileUtils.touch(ready_trigger)
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(env.fetch("HEALTH_MARKER")) }
+    File.open(env.fetch("TEST_LOCK"), "w") do |contender|
+      Timeout.timeout(10) { sleep 0.1 until contender.flock(File::LOCK_EX | File::LOCK_NB) }
+      contender.flock(File::LOCK_UN)
+    end
+
+    Process.kill("TERM", pid)
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(env.fetch("QUIT_MARKER")) }
+    File.open(env.fetch("TEST_LOCK"), "w") do |contender|
+      refute contender.flock(File::LOCK_EX | File::LOCK_NB), "startup lock was not held during Overmind shutdown"
+    end
+    FileUtils.touch(env.fetch("QUIT_TRIGGER"))
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+    pid = nil
+
+    assert_equal 143, status.exitstatus
+    File.open(env.fetch("TEST_LOCK"), "w") do |contender|
+      assert contender.flock(File::LOCK_EX | File::LOCK_NB), "startup lock was not released after shutdown"
+    end
+  ensure
+    if pid
+      FileUtils.touch(env.fetch("QUIT_TRIGGER")) if env
+      FileUtils.touch(stop_trigger)
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
+  end
+
   def test_debug_start_stops_when_interrupted_before_assets_are_ready
     write_executable("bin/overmind", <<~SH)
       case "$1" in

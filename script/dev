@@ -72,11 +72,14 @@ while (($#)); do
 done
 
 lock_owned=0
+lock_enabled=0
 if [ "${LOOKBOOK_START_LOCK_HELD:-}" = "1" ]; then
   lock_owned=1
+  lock_enabled=1
 elif [ -n "${PRIMER_DEV_CONTAINER:-}" ]; then
   lockfile=$(git rev-parse --git-path lookbook-start.lock)
   exec 9>"$lockfile"
+  lock_enabled=1
   status=0
   lookbook_acquire_lock 300 "$debug" || status=$?
   if [ "$status" -eq 99 ]; then
@@ -94,6 +97,20 @@ release_start_lock() {
     flock -u 9
     lock_owned=0
   fi
+}
+
+acquire_start_lock_for_shutdown() {
+  if [ "$lock_enabled" -eq 0 ] || [ "$lock_owned" -eq 1 ]; then
+    return 0
+  fi
+
+  local status=0
+  lookbook_acquire_lock 300 1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "Could not reacquire the Lookbook startup lock for shutdown." >&2
+    return "$status"
+  fi
+  lock_owned=1
 }
 
 if lookbook_ready && [ -z "$debug" ]; then
@@ -129,6 +146,16 @@ fi
 server_pid=""
 stop_server() {
   trap - INT TERM EXIT
+  local lock_status=0
+  acquire_start_lock_for_shutdown || lock_status=$?
+  if [ "$lock_status" -ne 0 ]; then
+    if [ -n "$server_pid" ] && kill -0 "$server_pid" 2>/dev/null; then
+      kill -TERM "$server_pid" 2>/dev/null || true
+      wait "$server_pid" 2>/dev/null || true
+    fi
+    return 0
+  fi
+
   if [ -n "$server_pid" ] && kill -0 "$server_pid" 2>/dev/null; then
     if [ -n "$debug" ]; then
       kill -TERM "$server_pid" 2>/dev/null || true
@@ -139,7 +166,7 @@ stop_server() {
       kill -TERM "$server_pid" 2>/dev/null || true
     fi
     wait "$server_pid" 2>/dev/null || true
-  elif [ -n "$debug" ]; then
+  elif [ -n "$debug" ] && ! lookbook_rails_ready; then
     overmind quit --socket "$LOOKBOOK_ROOT/.overmind.sock" >/dev/null 2>&1 || true
   fi
   release_start_lock || true
