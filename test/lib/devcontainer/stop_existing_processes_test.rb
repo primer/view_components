@@ -3,8 +3,10 @@
 require "fileutils"
 require "minitest/autorun"
 require "open3"
+require "rbconfig"
 require "socket"
 require "tmpdir"
+require "timeout"
 
 class StopExistingProcessesTest < Minitest::Test
   SCRIPT = File.expand_path("../../../script/stop-existing-processes", __dir__)
@@ -56,6 +58,31 @@ class StopExistingProcessesTest < Minitest::Test
     refute_path_exists File.join(@directory, "socket-removed-early")
     assert_includes File.read(File.join(@directory, "overmind-args")), "quit --socket ./.overmind.sock\n"
     assert_equal "3", File.read(File.join(@directory, "status-count"))
+  end
+
+  def test_stops_a_live_debug_rails_process_before_removing_its_pidfile
+    demo_directory = File.join(@directory, "demo")
+    @app_pid = Process.spawn(
+      RbConfig.ruby,
+      "-e",
+      'Process.setproctitle("rails server -p 4000"); sleep 60',
+      chdir: demo_directory,
+      out: File::NULL,
+      err: File::NULL
+    )
+    pidfile = File.join(@directory, "demo", "tmp", "pids", "server.pid")
+    File.write(pidfile, "#{@app_pid}\n")
+
+    _stdout, stderr, status = run_script
+
+    assert status.success?, stderr
+    app_status = Process.wait2(@app_pid).last
+    assert app_status.signaled?
+    assert_equal Signal.list.fetch("TERM"), app_status.termsig
+    @app_pid = nil
+    refute_path_exists pidfile
+  ensure
+    stop_app_process
   end
 
   def test_keeps_the_socket_and_pidfiles_when_quit_fails
@@ -125,6 +152,15 @@ class StopExistingProcessesTest < Minitest::Test
 
     Process.kill("TERM", @unrelated_pid)
     Process.wait(@unrelated_pid)
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  end
+
+  def stop_app_process
+    return unless @app_pid
+
+    Process.kill("KILL", @app_pid)
+    Process.wait(@app_pid)
   rescue Errno::ESRCH, Errno::ECHILD
     nil
   end

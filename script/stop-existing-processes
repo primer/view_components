@@ -53,7 +53,71 @@ fi
 
 pidfiles=(demo/tmp/pids/css.pid demo/tmp/pids/vite.pid demo/tmp/pids/server.pid demo/tmp/pids/css-ready)
 
+pid_is_owned_app() {
+  local pid=$1
+  local pidfile=$2
+  local command
+  local process_directory
+  local demo_directory
+
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  command=$(ps -p "$pid" -o command= 2>/dev/null) || return 1
+
+  case "$pidfile:$command" in
+    demo/tmp/pids/css.pid:*script/start-css*|demo/tmp/pids/css.pid:*npm\ run\ build:css*) ;;
+    demo/tmp/pids/vite.pid:*script/start-vite*|demo/tmp/pids/vite.pid:*vite\ dev*) ;;
+    demo/tmp/pids/server.pid:*rails\ server*) ;;
+    *) return 1 ;;
+  esac
+
+  demo_directory=$(cd demo && pwd -P)
+  if [ -e "/proc/$pid/cwd" ]; then
+    process_directory=$(readlink "/proc/$pid/cwd" 2>/dev/null) || process_directory=""
+  else
+    process_directory=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  fi
+  if [ -z "$process_directory" ]; then
+    echo "Could not verify the process directory for PID $pid; not removing $pidfile." >&2
+    return 2
+  fi
+  [ "$process_directory" = "$demo_directory" ]
+}
+
+stop_app_process() {
+  local pidfile=$1
+  local pid
+  local process_status
+
+  [ -f "$pidfile" ] || return 0
+  pid=$(<"$pidfile")
+  if pid_is_owned_app "$pid" "$pidfile"; then
+    kill -TERM "$pid" 2>/dev/null || true
+    for ((attempt = 0; attempt < 50; attempt++)); do
+      pid_is_owned_app "$pid" "$pidfile" || process_status=$?
+      if [ "${process_status:-0}" -ne 0 ]; then
+        [ "$process_status" -ne 2 ] || return 1
+        break
+      fi
+      sleep 0.1
+      process_status=0
+    done
+    if pid_is_owned_app "$pid" "$pidfile"; then
+      echo "Process $pid did not stop; not removing $pidfile." >&2
+      return 1
+    fi
+  else
+    process_status=$?
+    if [ "$process_status" -eq 2 ]; then
+      return 1
+    fi
+  fi
+  return 0
+}
+
 for pidfile in "${pidfiles[@]}"
 do
+  if [ "$pidfile" != "demo/tmp/pids/css-ready" ]; then
+    stop_app_process "$pidfile"
+  fi
   rm -f "$pidfile"
 done

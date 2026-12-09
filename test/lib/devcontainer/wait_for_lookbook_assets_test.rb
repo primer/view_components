@@ -101,7 +101,7 @@ class WaitForLookbookAssetsTest < Minitest::Test
 
   def test_css_start_keeps_the_watch_only_behavior_outside_devcontainers
     environment = css_start_environment
-    environment.delete("PRIMER_DEV_CONTAINER")
+    environment["PRIMER_DEV_CONTAINER"] = nil
     environment["NPM_ARGS"] = File.join(@directory, "npm-args")
     pid = Process.spawn(environment, "bash", CSS_START_SCRIPT, chdir: File.join(@directory, "demo"), out: File::NULL, err: File::NULL)
 

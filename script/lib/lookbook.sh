@@ -14,7 +14,7 @@ lookbook_rails_ready() {
 }
 
 lookbook_assets_ready() {
-  curl --fail --silent --output /dev/null --max-time 2 http://127.0.0.1:3036/@vite/client &&
+  curl --fail --silent --output /dev/null --max-time 2 http://127.0.0.1:3036/vite-dev/@vite/client &&
     [ -s "$LOOKBOOK_ROOT/demo/app/assets/builds/application.css" ] &&
     [ -f "$LOOKBOOK_CSS_READY_FILE" ]
 }
@@ -60,7 +60,7 @@ lookbook_acquire_lock() {
     if [ "$status" -ne 99 ]; then
       return "$status"
     fi
-    if lookbook_ready; then
+    if [ "${2:-}" != "1" ] && lookbook_ready; then
       return 99
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then

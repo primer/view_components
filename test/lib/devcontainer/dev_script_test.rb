@@ -3,6 +3,7 @@
 require "fileutils"
 require "minitest/autorun"
 require "rbconfig"
+require "socket"
 require "tmpdir"
 require "timeout"
 
@@ -37,7 +38,7 @@ class DevScriptTest < Minitest::Test
           fi
           exit 7
           ;;
-        */@vite/client)
+        */vite-dev/@vite/client)
           [ -e "$VITE_MARKER" ] && exit 0
           exit 7
           ;;
@@ -49,6 +50,7 @@ class DevScriptTest < Minitest::Test
       if [ "$1" = "start" ]; then
         echo started >> "$START_MARKER"
         echo "$*" >> "$OVERMIND_ARGS"
+        case " $* " in *" --daemonize "*) exit 0 ;; esac
         while [ ! -e "$READY_TRIGGER" ]; do sleep 0.1; done
         touch "$HEALTH_MARKER" "$VITE_MARKER" "$CSS_READY_FILE"
         while [ ! -e "$STOP_TRIGGER" ]; do sleep 0.1; done
@@ -58,7 +60,7 @@ class DevScriptTest < Minitest::Test
     SH
     write_executable("bin/bundle", "exit 0")
     write_executable("bin/npm", "exit 0")
-    write_executable("script/stop-existing-processes", 'echo stopped >> "$STOP_MARKER"')
+    write_executable("script/stop-existing-processes", 'echo stopped >> "$STOP_MARKER"; exit "${STOP_STATUS:-0}"')
     File.write(File.join(@directory, "demo", "app", "assets", "builds", "application.css"), "css")
   end
 
@@ -91,6 +93,7 @@ class DevScriptTest < Minitest::Test
     first_status = Timeout.timeout(10) { Process.wait2(first).last }
     assert first_status.success?
   ensure
+    release_and_wait
     [first, second].compact.each do |pid|
       begin
         Process.wait(pid)
@@ -156,9 +159,141 @@ class DevScriptTest < Minitest::Test
     end
   end
 
+  def test_debug_starts_an_interactive_rails_server_when_lookbook_is_already_ready
+    FileUtils.mkdir_p(File.join(@directory, "demo", "bin"))
+    write_executable("demo/bin/rails", 'read -r line; printf "%s\\n" "$line" > "$RAILS_INPUT"')
+    FileUtils.touch [File.join(@directory, "healthy"), File.join(@directory, "vite-ready")]
+    FileUtils.touch File.join(@directory, "demo", "tmp", "pids", "css-ready")
+    input, output = IO.pipe
+    env = script_env.merge("RAILS_INPUT" => File.join(@directory, "rails-input"))
+    pid = Process.spawn(env, "bash", SCRIPT, "--debug", chdir: @directory, in: input, out: log_path, err: [:child, :out])
+    input.close
+    output.write("debug prompt input\n")
+    output.close
+
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+
+    assert status.success?, File.read(log_path)
+    assert_equal "debug prompt input\n", File.read(env.fetch("RAILS_INPUT"))
+    assert_equal "started\n", File.read(start_marker)
+  rescue Timeout::Error
+    flunk "debug process did not exit: #{File.read(log_path)}"
+  ensure
+    input&.close unless input&.closed?
+    output&.close unless output&.closed?
+    if pid
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
+  end
+
+  def test_debug_falls_back_to_signaling_rails_when_overmind_quit_fails
+    write_executable("bin/overmind", <<~SH)
+      case "$1" in
+        start) touch "$START_MARKER" ;;
+        quit) exit 31 ;;
+      esac
+    SH
+    FileUtils.mkdir_p(File.join(@directory, "demo", "bin"))
+    write_executable("demo/bin/rails", "exec sleep 60")
+    FileUtils.touch [File.join(@directory, "vite-ready"), File.join(@directory, "demo", "tmp", "pids", "css-ready")]
+    env = script_env.merge("HEALTH_MARKER" => File.join(@directory, "never-healthy"))
+    pid = Process.spawn(env, "bash", SCRIPT, "--debug", chdir: @directory, out: log_path, err: [:child, :out])
+
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+    sleep 0.3
+    Process.kill("TERM", pid)
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+    pid = nil
+
+    assert_equal 143, status.exitstatus
+  ensure
+    if pid
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
+  end
+
+  def test_normal_start_falls_back_to_signaling_overmind_when_quit_fails
+    write_executable("bin/overmind", <<~SH)
+      case "$1" in
+        start)
+          touch "$START_MARKER"
+          exec sleep 60
+          ;;
+        quit) exit 31 ;;
+      esac
+    SH
+    env = script_env.merge("HEALTH_MARKER" => File.join(@directory, "never-healthy"))
+    pid = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: log_path, err: [:child, :out])
+
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
+    sleep 0.3
+    Process.kill("TERM", pid)
+    status = Timeout.timeout(10) { Process.wait2(pid).last }
+    pid = nil
+
+    assert_equal 143, status.exitstatus
+  ensure
+    if pid
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
+  end
+
+  def test_stops_startup_when_existing_process_cleanup_fails
+    socket = File.join(@directory, ".overmind.sock")
+    UNIXServer.new(socket).close
+    env = script_env.merge("STOP_STATUS" => "31")
+
+    [env, env.merge("PRIMER_DEV_CONTAINER" => nil)].each do |child_env|
+      status = Timeout.timeout(10) do
+        pid = Process.spawn(child_env, "bash", SCRIPT, "--debug", chdir: @directory, out: log_path, err: [:child, :out])
+        Process.wait2(pid).last
+      end
+
+      assert_equal 31, status.exitstatus
+      refute_path_exists start_marker
+      assert_path_exists socket
+    end
+  end
+
+  def test_debug_cleanup_keeps_the_socket_when_overmind_stop_fails
+    socket = File.join(@directory, ".overmind.sock")
+    UNIXServer.new(socket).close
+    write_executable("bin/overmind", <<~SH)
+      case "$1" in
+        start) exit 0 ;;
+        stop) exit 31 ;;
+      esac
+    SH
+    FileUtils.mkdir_p(File.join(@directory, "demo", "bin"))
+    write_executable("demo/bin/rails", "exit 0")
+    env = script_env.merge("PRIMER_DEV_CONTAINER" => nil)
+
+    Timeout.timeout(10) do
+      pid = Process.spawn(env, "bash", SCRIPT, "--debug", chdir: @directory, out: log_path, err: [:child, :out])
+      Process.wait(pid)
+    end
+
+    assert_path_exists socket
+  end
+
   def test_outside_devcontainer_keeps_the_direct_overmind_start
     env = script_env
-    env.delete("PRIMER_DEV_CONTAINER")
+    env["PRIMER_DEV_CONTAINER"] = nil
     FileUtils.touch ready_trigger
     FileUtils.touch stop_trigger
 

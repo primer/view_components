@@ -18,7 +18,11 @@ if [[ -z "${PRIMER_DEV_CONTAINER:-}" || -n "${CI:-}" ]]; then
   npm install --ignore-scripts
   popd
 
-  ./script/stop-existing-processes
+  cleanup_status=0
+  ./script/stop-existing-processes || cleanup_status=$?
+  if [ "$cleanup_status" -ne 0 ]; then
+    exit "$cleanup_status"
+  fi
 
   while [[ "$#" > 0 ]]; do case $1 in
     -d|--debug) debug="1"; shift;;
@@ -33,7 +37,6 @@ if [[ -z "${PRIMER_DEV_CONTAINER:-}" || -n "${CI:-}" ]]; then
       echo "Shutting down..."
       popd
       overmind stop
-      rm .overmind.sock
     }
 
     trap cleanup EXIT
@@ -75,7 +78,7 @@ elif [ -n "${PRIMER_DEV_CONTAINER:-}" ]; then
   lockfile=$(git rev-parse --git-path lookbook-start.lock)
   exec 9>"$lockfile"
   status=0
-  lookbook_acquire_lock || status=$?
+  lookbook_acquire_lock 300 "$debug" || status=$?
   if [ "$status" -eq 99 ]; then
     echo "Lookbook is already running at http://localhost:4000/lookbook/"
     exit 0
@@ -93,7 +96,7 @@ release_start_lock() {
   fi
 }
 
-if lookbook_ready; then
+if lookbook_ready && [ -z "$debug" ]; then
   echo "Lookbook is already running at http://localhost:4000/lookbook/"
   release_start_lock
   exit 0
@@ -117,7 +120,11 @@ bundle check || bundle install
 npm install --ignore-scripts
 popd
 
-./script/stop-existing-processes
+cleanup_status=0
+./script/stop-existing-processes || cleanup_status=$?
+if [ "$cleanup_status" -ne 0 ]; then
+  exit "$cleanup_status"
+fi
 
 server_pid=""
 stop_server() {
@@ -127,7 +134,11 @@ stop_server() {
     if [ -n "$debug" ]; then
       kill -TERM "$server_pid" 2>/dev/null || true
     fi
-    overmind quit --socket "$LOOKBOOK_ROOT/.overmind.sock" >/dev/null 2>&1 || true
+    quit_status=0
+    overmind quit --socket "$LOOKBOOK_ROOT/.overmind.sock" >/dev/null 2>&1 || quit_status=$?
+    if [ "$quit_status" -ne 0 ]; then
+      kill -TERM "$server_pid" 2>/dev/null || true
+    fi
     wait "$server_pid" 2>/dev/null || true
   elif [ -n "$debug" ]; then
     overmind quit --socket "$LOOKBOOK_ROOT/.overmind.sock" >/dev/null 2>&1 || true
@@ -144,7 +155,7 @@ if [ -n "$debug" ]; then
     cd "$LOOKBOOK_ROOT/demo"
     exec 9>&-
     exec bin/rails server -p 4000
-  ) &
+  ) <&0 &
   server_pid=$!
 else
   (

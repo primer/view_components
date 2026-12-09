@@ -51,7 +51,7 @@ class PostAttachTest < Minitest::Test
           printf '%s\\n%s' "$INITIAL_HEALTH_BODY" "$INITIAL_HEALTH_CODE"
           exit "$HEALTH_STATUS"
           ;;
-        */@vite/client)
+        */vite-dev/@vite/client)
           if [ -e "$VITE_MARKER" ]; then exit 0; fi
           exit "$VITE_STATUS"
           ;;
