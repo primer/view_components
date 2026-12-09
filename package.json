@@ -90,7 +90,7 @@
     "@github/prettier-config": "0.0.6",
     "@herb-tools/linter": "0.11.2",
     "@playwright/test": "^1.57.0",
-    "@primer/css": "22.3.2",
+    "@primer/css": "22.3.3",
     "@primer/primitives": "^11.4.0",
     "@primer/stylelint-config": "^13.1.1",
     "@rollup/plugin-node-resolve": "^16.0.1",
