@@ -36,11 +36,11 @@ gem "puma", "~> 8.0.2"
 # Reduces boot times through caching; required in config/boot.rb
 gem "bootsnap", ">= 1.4.2", require: false
 
-gem "lookbook", "~> 2.3.15"
+gem "lookbook", "~> 2.3.17"
 if ENV["VIEW_COMPONENT_PATH"]
   gem "view_component", path: ENV["VIEW_COMPONENT_PATH"]
 else
-  gem "view_component", "4.12.0"
+  gem "view_component", "4.25.0"
 end
 
 gem "kramdown", "~> 2.5"
