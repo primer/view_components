@@ -64,8 +64,13 @@ class StopExistingProcessesTest < Minitest::Test
     demo_directory = File.join(@directory, "demo")
     rails_script = File.join(demo_directory, "bin", "rails")
     FileUtils.mkdir_p(File.dirname(rails_script))
-    File.write(rails_script, "sleep 60\n")
+    File.write(
+      rails_script,
+      'Signal.trap("TERM") { File.write(ENV.fetch("TERM_MARKER"), "term"); exit 0 }; sleep 60'
+    )
+    term_marker = File.join(@directory, "term")
     @app_pid = Process.spawn(
+      { "TERM_MARKER" => term_marker },
       RbConfig.ruby,
       rails_script,
       "server",
@@ -81,9 +86,9 @@ class StopExistingProcessesTest < Minitest::Test
     _stdout, stderr, status = run_script
 
     assert status.success?, stderr
-    app_status = Process.wait2(@app_pid).last
-    assert app_status.signaled?
-    assert_equal Signal.list.fetch("TERM"), app_status.termsig
+    app_status = Timeout.timeout(10) { Process.wait2(@app_pid).last }
+    assert app_status.success?
+    assert_equal "term", File.read(term_marker)
     @app_pid = nil
     refute_path_exists pidfile
   ensure
