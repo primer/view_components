@@ -30,7 +30,7 @@ class ActionBarElement extends HTMLElement {
 
   #focusZoneAbortController: AbortController | null = null
   #focusZoneInvoker: HTMLElement | null = null
-  #pendingUpdate = false
+  #pendingUpdateFrame: number | null = null
 
   connectedCallback() {
     resizeObserver.observe(this)
@@ -46,8 +46,13 @@ class ActionBarElement extends HTMLElement {
   disconnectedCallback() {
     resizeObserver.unobserve(this)
     instersectionObserver.unobserve(this)
+    if (this.#pendingUpdateFrame !== null) {
+      cancelAnimationFrame(this.#pendingUpdateFrame)
+      this.#pendingUpdateFrame = null
+    }
     this.#focusZoneAbortController?.abort()
     this.#focusZoneAbortController = null
+    this.#focusZoneInvoker = null
   }
 
   menuItemClick(event: Event) {
@@ -61,10 +66,10 @@ class ActionBarElement extends HTMLElement {
   }
 
   update() {
-    if (this.#pendingUpdate) return
-    this.#pendingUpdate = true
-    requestAnimationFrame(() => {
-      this.#pendingUpdate = false
+    if (!this.isConnected || this.#pendingUpdateFrame !== null) return
+    this.#pendingUpdateFrame = requestAnimationFrame(() => {
+      this.#pendingUpdateFrame = null
+      if (!this.isConnected) return
       this.#performUpdate()
     })
   }
