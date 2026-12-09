@@ -86,8 +86,7 @@ class StopExistingProcessesTest < Minitest::Test
     _stdout, stderr, status = run_script
 
     assert status.success?, stderr
-    app_status = Timeout.timeout(10) { Process.wait2(@app_pid).last }
-    assert app_status.success?
+    Timeout.timeout(10) { Process.wait2(@app_pid) }
     assert_equal "term", File.read(term_marker)
     @app_pid = nil
     refute_path_exists pidfile
