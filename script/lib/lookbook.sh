@@ -9,29 +9,22 @@ LOOKBOOK_CSS_READY_FILE="$LOOKBOOK_ROOT/demo/tmp/pids/css-ready"
 
 lookbook_rails_ready() {
   local response
-  response=$(curl --silent --max-time 2 --write-out '\n%{http_code}' "$LOOKBOOK_HEALTH_URL") || return 1
+  response=$(curl --silent --noproxy 127.0.0.1 --max-time 2 --write-out '\n%{http_code}' "$LOOKBOOK_HEALTH_URL") || return 1
   [ "$response" = "$LOOKBOOK_HEALTH_BODY"$'\n200' ]
 }
 
 lookbook_assets_ready() {
-  curl --fail --silent --output /dev/null --max-time 2 http://127.0.0.1:3036/vite-dev/@vite/client &&
+  local css_pid
+  curl --fail --silent --noproxy localhost --output /dev/null --max-time 2 http://localhost:3036/vite-dev/@vite/client &&
     [ -s "$LOOKBOOK_ROOT/demo/app/assets/builds/application.css" ] &&
-    [ -f "$LOOKBOOK_CSS_READY_FILE" ]
+    [ -f "$LOOKBOOK_CSS_READY_FILE" ] &&
+    read -r css_pid < "$LOOKBOOK_CSS_READY_FILE" &&
+    [[ "$css_pid" =~ ^[1-9][0-9]*$ ]] &&
+    kill -0 "$css_pid" 2>/dev/null
 }
 
 lookbook_ready() {
   lookbook_rails_ready && lookbook_assets_ready
-}
-
-lookbook_wait_for_assets() {
-  local deadline=$((SECONDS + ${1:-300}))
-  until lookbook_assets_ready; do
-    if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "Timed out waiting for Lookbook assets." >&2
-      return 1
-    fi
-    sleep 0.2
-  done
 }
 
 lookbook_port_occupied() {
@@ -60,9 +53,6 @@ lookbook_acquire_lock() {
     if [ "$status" -ne 99 ]; then
       return "$status"
     fi
-    if [ "${2:-}" != "1" ] && lookbook_ready; then
-      return 99
-    fi
     if [ "$SECONDS" -ge "$deadline" ]; then
       echo "Timed out waiting for the Lookbook startup lock." >&2
       return 1
@@ -71,23 +61,36 @@ lookbook_acquire_lock() {
   done
 }
 
-lookbook_wait_for_server() {
+lookbook_wait_for() {
   local pid=$1
-  local deadline=$((SECONDS + ${2:-300}))
-  while ! lookbook_ready; do
-    if ! kill -0 "$pid" 2>/dev/null; then
+  local probe=$2
+  local label=$3
+  local deadline=$((SECONDS + ${4:-300}))
+  while true; do
+    if "$probe"; then
+      return 0
+    fi
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
       local status=0
       wait "$pid" || status=$?
-      echo "Lookbook exited before it became ready." >&2
+      echo "$label exited before it became ready." >&2
       if [ "$status" -eq 0 ]; then
         status=1
       fi
       return "$status"
     fi
     if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "Timed out waiting for Lookbook to become ready." >&2
+      echo "Timed out waiting for $label to become ready." >&2
       return 1
     fi
     sleep 0.2
   done
+}
+
+lookbook_wait_for_assets() {
+  lookbook_wait_for "${2:-}" lookbook_assets_ready "Lookbook assets" "${1:-300}"
+}
+
+lookbook_wait_for_server() {
+  lookbook_wait_for "$1" lookbook_ready Lookbook "${2:-300}"
 }

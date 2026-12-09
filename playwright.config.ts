@@ -3,6 +3,19 @@ import path from 'node:path'
 import type {PlaywrightTestConfig} from '@playwright/test'
 
 const isDevContainer = Boolean(process.env.PRIMER_DEV_CONTAINER) && !process.env.CI
+const webServer: PlaywrightTestConfig['webServer'] = isDevContainer
+  ? {
+      command: 'bash .devcontainer/playwright-server.sh',
+      wait: {stdout: /LOOKBOOK_PLAYWRIGHT_READY/},
+      timeout: 10 * 60 * 1000,
+      reuseExistingServer: false,
+    }
+  : {
+      command: 'script/dev --daemonize=false',
+      port: 4000,
+      reuseExistingServer: false,
+      gracefulShutdown: {signal: 'SIGTERM', timeout: 15000},
+    }
 
 /**
  * See https://playwright.dev/docs/test-configuration.
@@ -44,11 +57,7 @@ const config: PlaywrightTestConfig = {
     ['json', {outputFile: path.join(__dirname, '.playwright', 'results.json')}],
   ],
 
-  webServer: {
-    command: isDevContainer ? 'bash .devcontainer/playwright-server.sh' : 'script/dev',
-    ...(isDevContainer ? {wait: {stdout: /LOOKBOOK_PLAYWRIGHT_READY/}, timeout: 10 * 60 * 1000} : {port: 4000}),
-    reuseExistingServer: false,
-  },
+  webServer,
 }
 
 export default config

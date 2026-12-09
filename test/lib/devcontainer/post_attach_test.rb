@@ -67,13 +67,14 @@ class PostAttachTest < Minitest::Test
         while [ ! -e "$RELEASE" ]; do sleep 0.1; done
       fi
       if [ "$START_HEALTHY" = "1" ]; then
-        touch "$HEALTH_MARKER" "$VITE_MARKER" "$CSS_READY_FILE"
+        touch "$HEALTH_MARKER" "$VITE_MARKER"
+        printf '%s\\n' "$CSS_PID" > "$CSS_READY_FILE"
         printf 'css' > "$CSS_FILE"
       fi
       exit "$DEV_STATUS"
     SH
     File.write(File.join(@directory, "demo", "app", "assets", "builds", "application.css"), "css")
-    FileUtils.touch css_ready_marker
+    File.write(css_ready_marker, "#{Process.pid}\n")
   end
 
   def teardown
@@ -88,13 +89,39 @@ class PostAttachTest < Minitest::Test
     refute_includes stdout, "already running"
   end
 
-  def test_reuses_a_ready_server_when_another_session_holds_the_lock
-    FileUtils.touch health_marker
-    stdout, _stderr, status = run_hook(flock_status: 99)
+  def test_does_not_start_the_managed_server_in_ci
+    _stdout, stderr, status = Open3.capture3(hook_env.merge("CI" => "true"), "bash", SCRIPT, chdir: @directory)
 
-    assert status.success?
-    assert_includes stdout, "Lookbook is already running at http://localhost:4000/lookbook/"
+    assert status.success?, stderr
     refute_path_exists start_marker
+    refute_path_exists File.join(@directory, "lock")
+  end
+
+  def test_rechecks_readiness_after_shutdown_releases_the_lock
+    write_real_flock
+    env = hook_env(start_healthy: true)
+    FileUtils.touch health_marker
+    pid = nil
+    File.open(env.fetch("TEST_LOCK"), "w") do |lock|
+      assert lock.flock(File::LOCK_EX | File::LOCK_NB)
+      pid = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: File::NULL, err: File::NULL)
+      sleep 0.3
+      assert_nil Process.waitpid(pid, Process::WNOHANG), "attach reused the server during shutdown"
+      FileUtils.rm(health_marker)
+    end
+
+    assert Timeout.timeout(10) { Process.wait2(pid).last.success? }
+    pid = nil
+    assert_equal "started\n", File.read(start_marker)
+  ensure
+    if pid
+      begin
+        Process.kill("TERM", pid)
+        Process.wait(pid)
+      rescue Errno::ECHILD, Errno::ESRCH
+        nil
+      end
+    end
   end
 
   def test_retries_the_lock_after_another_startup_releases_it
@@ -183,9 +210,10 @@ class PostAttachTest < Minitest::Test
   end
 
   def test_propagates_the_server_start_failure
-    _stdout, _stderr, status = run_hook(health_status: 7, dev_status: 31)
+    _stdout, stderr, status = run_hook(health_status: 7, dev_status: 31)
 
     assert_equal 31, status.exitstatus
+    assert_includes stderr, File.join(@directory, "log", "codespaces-lookbook.log")
   end
 
   def test_propagates_git_errors
@@ -221,14 +249,7 @@ class PostAttachTest < Minitest::Test
   end
 
   def test_concurrent_attachments_start_only_one_server
-    write_executable("bin/flock", <<~RUBY, interpreter: RbConfig.ruby)
-      file = File.for_fd(Integer(ARGV.last))
-      if ARGV.first == "-u"
-        exit(file.flock(File::LOCK_UN) ? 0 : 1)
-      end
-      conflict_code = Integer(ARGV[ARGV.index("-E") + 1])
-      exit(file.flock(File::LOCK_EX | File::LOCK_NB) ? 0 : conflict_code)
-    RUBY
+    write_real_flock
     release = File.join(@directory, "release")
     env = hook_env(health_status: 7, release: release, start_healthy: true)
     first = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: File::NULL, err: File::NULL)
@@ -256,14 +277,7 @@ class PostAttachTest < Minitest::Test
   end
 
   def test_startup_keeps_the_lock_when_the_attaching_process_exits
-    write_executable("bin/flock", <<~RUBY, interpreter: RbConfig.ruby)
-      file = File.for_fd(Integer(ARGV.last))
-      if ARGV.first == "-u"
-        exit(file.flock(File::LOCK_UN) ? 0 : 1)
-      end
-      conflict_code = Integer(ARGV[ARGV.index("-E") + 1])
-      exit(file.flock(File::LOCK_EX | File::LOCK_NB) ? 0 : conflict_code)
-    RUBY
+    write_real_flock
     release = File.join(@directory, "release")
     env = hook_env(health_status: 7, release: release, start_healthy: true)
     first = Process.spawn(env, "bash", SCRIPT, chdir: @directory, out: File::NULL, err: File::NULL)
@@ -293,6 +307,17 @@ class PostAttachTest < Minitest::Test
   end
 
   private
+
+  def write_real_flock
+    write_executable("bin/flock", <<~RUBY, interpreter: RbConfig.ruby)
+      file = File.for_fd(Integer(ARGV.last))
+      if ARGV.first == "-u"
+        exit(file.flock(File::LOCK_UN) ? 0 : 1)
+      end
+      conflict_code = Integer(ARGV[ARGV.index("-E") + 1])
+      exit(file.flock(File::LOCK_EX | File::LOCK_NB) ? 0 : conflict_code)
+    RUBY
+  end
 
   def start_marker
     File.join(@directory, "started")
@@ -353,6 +378,7 @@ class PostAttachTest < Minitest::Test
       "LOOKBOOK_ROOT" => @directory,
       "LOOKBOOK_PORT" => lookbook_port.to_s,
       "PRIMER_DEV_CONTAINER" => "true",
+      "CI" => nil,
       "TEST_LOCK" => File.join(@directory, "lock"),
       "START_MARKER" => start_marker,
       "DEV_PIDS" => File.join(@directory, "dev-pids"),
@@ -360,6 +386,7 @@ class PostAttachTest < Minitest::Test
       "VITE_MARKER" => vite_marker,
       "CSS_FILE" => css_file,
       "CSS_READY_FILE" => css_ready_marker,
+      "CSS_PID" => Process.pid.to_s,
       "HEALTH_BODY" => "primer-view-components",
       "INITIAL_HEALTH_BODY" => health_body.to_s,
       "INITIAL_HEALTH_CODE" => health_http_status.to_s,

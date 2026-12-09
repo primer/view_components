@@ -6,6 +6,10 @@ The easiest way to get started contributing to Primer ViewComponents is with [Co
 
 When you open a codespace in your browser or VS Code, Lookbook starts automatically and opens in your browser. To test a pull request, select **Code** on the pull request, then **Codespaces**, then create a codespace on its branch. To share the preview, change the visibility of port 4000 in the **Ports** tab.
 
+If Lookbook does not start, check `log/codespaces-lookbook.log` for the startup error.
+
+In a devcontainer, use `script/dev --debug` to run Rails interactively. The script manages Overmind options for Lookbook.
+
 ## Setup for local development
 
 1. Clone `git@github.com:primer/view_components.git`
