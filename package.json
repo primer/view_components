@@ -100,7 +100,7 @@
     "cssnano": "^9.0.1",
     "eslint": "^10.8.0",
     "eslint-plugin-github": "^6.1.2",
-    "glob": "^11.0.2",
+    "glob": "^15.0.0",
     "markdownlint-cli2": "^0.24.2",
     "mocha": "^11.0.1",
     "playwright": "^1.57.0",
