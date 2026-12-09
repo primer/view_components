@@ -62,10 +62,15 @@ class StopExistingProcessesTest < Minitest::Test
 
   def test_stops_a_live_debug_rails_process_before_removing_its_pidfile
     demo_directory = File.join(@directory, "demo")
+    rails_script = File.join(demo_directory, "bin", "rails")
+    FileUtils.mkdir_p(File.dirname(rails_script))
+    File.write(rails_script, "sleep 60\n")
     @app_pid = Process.spawn(
       RbConfig.ruby,
-      "-e",
-      'Process.setproctitle("rails server -p 4000"); sleep 60',
+      rails_script,
+      "server",
+      "-p",
+      "4000",
       chdir: demo_directory,
       out: File::NULL,
       err: File::NULL
