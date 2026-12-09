@@ -4,7 +4,15 @@ The easiest way to get started contributing to Primer ViewComponents is with [Co
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/primer/view_components?quickstart=1)
 
-When you open a codespace in your browser or VS Code, Lookbook starts automatically and opens in your browser. To test a pull request, select **Code** on the pull request, then **Codespaces**, then create a codespace on its branch. To share the preview, change the visibility of port 4000 in the **Ports** tab.
+You can use Lookbook entirely in your browser. You do not need to install VS Code or set up Ruby locally.
+
+Open the codespace in your browser to start Lookbook automatically. If the preview does not open, select **Open in Browser** for port **4000** in the **Ports** tab.
+
+If GitHub tries to open desktop VS Code, visit [Your codespaces](https://github.com/codespaces). Open the codespace's **...** menu, select **Open in**, then **Open in Browser**.
+
+To test a pull request, select **Code** on the pull request, then **Codespaces**, then create a codespace on its branch.
+
+To share the preview, change the visibility of port 4000 in the **Ports** tab.
 
 If Lookbook does not start, check `log/codespaces-lookbook.log` for the startup error.
 
