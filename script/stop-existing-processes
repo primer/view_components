@@ -165,15 +165,14 @@ pid_is_owned_app() {
 stop_owned_app() {
   local pid=$1
   local pidfile=$2
-  local process_status
+  local attempt state
 
   if pid_is_owned_app "$pid" "$pidfile"; then
     kill -TERM "$pid" 2>/dev/null || true
+    # Linux can clear cmdline or cwd before the process closes its listeners.
     for ((attempt = 0; attempt < 50; attempt++)); do
-      process_status=0
-      pid_is_owned_app "$pid" "$pidfile" || process_status=$?
-      if [ "$process_status" -ne 0 ]; then
-        [ "$process_status" -ne 2 ] || return 1
+      if ! kill -0 "$pid" 2>/dev/null ||
+        { state=$(ps -p "$pid" -o stat= 2>/dev/null) && [[ "$state" =~ ^[[:space:]]*Z ]]; }; then
         return 0
       fi
       sleep 0.1
@@ -181,8 +180,7 @@ stop_owned_app() {
     echo "Process $pid did not stop; not removing $pidfile." >&2
     return 1
   else
-    process_status=$?
-    if [ "$process_status" -eq 2 ]; then
+    if [ "$?" -eq 2 ]; then
       return 1
     fi
   fi

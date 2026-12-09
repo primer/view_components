@@ -123,7 +123,7 @@ class StopExistingProcessesTest < Minitest::Test
     ready_marker = File.join(@directory, "ready")
     @unrelated_pid = Process.spawn(
       { "READY_MARKER" => ready_marker },
-      RbConfig.ruby,
+      [RbConfig.ruby, "ruby"],
       app_script,
       "config/puma.rb",
       chdir: demo_directory,
@@ -191,6 +191,10 @@ class StopExistingProcessesTest < Minitest::Test
         const fs = require('node:fs')
         fs.writeFileSync(#{(ready + ".tmp").inspect}, JSON.stringify([server.address().port, process.pid]))
         fs.renameSync(#{(ready + ".tmp").inspect}, #{ready.inspect})
+      })
+      process.on('SIGTERM', () => {
+        process.chdir('..')
+        setTimeout(() => server.close(), 500)
       })
     JS
     FileUtils.chmod(0o755, vite)
@@ -264,7 +268,7 @@ class StopExistingProcessesTest < Minitest::Test
     ready_marker = File.join(@directory, "ready")
     @app_pid = Process.spawn(
       { "TERM_MARKER" => term_marker, "READY_MARKER" => ready_marker, "PROCESS_TITLE" => process_title },
-      RbConfig.ruby,
+      [RbConfig.ruby, "ruby"],
       app_script,
       *arguments,
       chdir: demo_directory,
