@@ -129,7 +129,6 @@ fi
 server_pid=""
 stop_server() {
   trap - INT TERM EXIT
-  release_start_lock || true
   if [ -n "$server_pid" ] && kill -0 "$server_pid" 2>/dev/null; then
     if [ -n "$debug" ]; then
       kill -TERM "$server_pid" 2>/dev/null || true
@@ -143,6 +142,7 @@ stop_server() {
   elif [ -n "$debug" ]; then
     overmind quit --socket "$LOOKBOOK_ROOT/.overmind.sock" >/dev/null 2>&1 || true
   fi
+  release_start_lock || true
 }
 trap 'stop_server; exit 130' INT
 trap 'stop_server; exit 143' TERM

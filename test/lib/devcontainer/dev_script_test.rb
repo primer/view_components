@@ -134,15 +134,26 @@ class DevScriptTest < Minitest::Test
     write_executable("bin/overmind", <<~SH)
       case "$1" in
         start) touch "$START_MARKER" ;;
-        quit) touch "$QUIT_MARKER" ;;
+        quit)
+          touch "$QUIT_MARKER"
+          while [ ! -e "$QUIT_TRIGGER" ]; do sleep 0.1; done
+          ;;
       esac
     SH
-    env = script_env.merge("QUIT_MARKER" => File.join(@directory, "quit"))
+    env = script_env.merge(
+      "QUIT_MARKER" => File.join(@directory, "quit"),
+      "QUIT_TRIGGER" => File.join(@directory, "quit-trigger")
+    )
     pid = Process.spawn(env, "bash", SCRIPT, "--debug", chdir: @directory, out: log_path, err: [:child, :out])
 
     Timeout.timeout(10) { sleep 0.1 until File.exist?(start_marker) }
     sleep 0.3
     Process.kill("TERM", pid)
+    Timeout.timeout(10) { sleep 0.1 until File.exist?(env.fetch("QUIT_MARKER")) }
+    File.open(env.fetch("TEST_LOCK"), "w") do |contender|
+      refute contender.flock(File::LOCK_EX | File::LOCK_NB), "startup lock was released before Overmind stopped"
+    end
+    FileUtils.touch(env.fetch("QUIT_TRIGGER"))
     status = Timeout.timeout(10) { Process.wait2(pid).last }
     pid = nil
 
