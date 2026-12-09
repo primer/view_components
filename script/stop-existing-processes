@@ -59,14 +59,67 @@ pid_is_owned_app() {
   local command
   local process_directory
   local demo_directory
+  local -a command_args
+  local arg0 arg1 arg2 arg3
 
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
   command=$(ps -p "$pid" -o command= 2>/dev/null) || return 1
+  read -r -a command_args <<<"$command"
+  arg0=${command_args[0]:-}
+  arg1=${command_args[1]:-}
+  arg2=${command_args[2]:-}
+  arg3=${command_args[3]:-}
 
-  case "$pidfile:$command" in
-    demo/tmp/pids/css.pid:*script/start-css*|demo/tmp/pids/css.pid:*npm\ run\ build:css*) ;;
-    demo/tmp/pids/vite.pid:*script/start-vite*|demo/tmp/pids/vite.pid:*vite\ dev*|demo/tmp/pids/vite.pid:*vite\ --mode*) ;;
-    demo/tmp/pids/server.pid:*rails\ server*|demo/tmp/pids/server.pid:*rails\ s\ *|demo/tmp/pids/server.pid:*puma*) ;;
+  case "$pidfile" in
+    demo/tmp/pids/css.pid)
+      if {
+        [[ "${arg0##*/}" =~ ^(bash|sh)$ ]] &&
+          [[ "$arg1" == "script/start-css" || "$arg1" == */script/start-css ]]
+      } || {
+        [[ "${arg0##*/}" == "npm" && "$arg1" == "run" && "$arg2" == "build:css" ]]
+      } || {
+        [[ "${arg0##*/}" == "node" && "${arg1##*/}" == "npm-cli.js" && "$arg2" == "run" && "$arg3" == "build:css" ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
+    demo/tmp/pids/vite.pid)
+      if {
+        [[ "${arg0##*/}" == "vite" && ( "$arg1" == "dev" || "$arg1" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "node" && "$arg1" == */vite/bin/vite.js && ( "$arg2" == "dev" || "$arg2" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "vite" && ( "$arg2" == "dev" || "$arg2" == "--mode" ) ]]
+      } || {
+        [[ "${arg0##*/}" =~ ^(bash|sh)$ && ( "$arg1" == "script/start-vite" || "$arg1" == */script/start-vite ) ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
+    demo/tmp/pids/server.pid)
+      if {
+        [[ "${arg0##*/}" == "rails" && ( "$arg1" == "server" || "$arg1" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "rails" && ( "$arg2" == "server" || "$arg2" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "bundle" && "$arg1" == "exec" &&
+          "${arg2##*/}" == "rails" && ( "$arg3" == "server" || "$arg3" == "s" ) ]]
+      } || {
+        [[ "${arg0##*/}" == "puma" ]]
+      } || {
+        [[ "${arg0##*/}" == "bundle" && "$arg1" == "exec" && "${arg2##*/}" == "puma" ]]
+      } || {
+        [[ "${arg0##*/}" == "ruby" && "${arg1##*/}" == "puma" ]]
+      }; then
+        :
+      else
+        return 1
+      fi
+      ;;
     *) return 1 ;;
   esac
 

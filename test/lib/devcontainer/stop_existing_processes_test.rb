@@ -72,6 +72,32 @@ class StopExistingProcessesTest < Minitest::Test
     assert_owned_process_stopped("vite.pid", "vite", "--mode", "development")
   end
 
+  def test_does_not_stop_an_unrelated_process_with_a_puma_config_argument
+    demo_directory = File.join(@directory, "demo")
+    app_script = File.join(demo_directory, "bin", "unrelated")
+    FileUtils.mkdir_p(File.dirname(app_script))
+    File.write(app_script, 'File.write(ENV.fetch("READY_MARKER"), "ready"); sleep 60')
+    ready_marker = File.join(@directory, "ready")
+    @unrelated_pid = Process.spawn(
+      { "READY_MARKER" => ready_marker },
+      RbConfig.ruby,
+      app_script,
+      "config/puma.rb",
+      chdir: demo_directory,
+      out: File::NULL,
+      err: File::NULL
+    )
+    Timeout.timeout(10) { sleep 0.01 until File.exist?(ready_marker) }
+    pidfile = File.join(@directory, "demo", "tmp", "pids", "server.pid")
+    File.write(pidfile, "#{@unrelated_pid}\n")
+
+    _stdout, stderr, status = run_script
+
+    assert status.success?, stderr
+    assert Process.kill(0, @unrelated_pid), "an unrelated process with a puma config argument must survive"
+    refute_path_exists pidfile
+  end
+
   def test_keeps_the_socket_and_pidfiles_when_quit_fails
     UNIXServer.new(File.join(@directory, ".overmind.sock")).close
     pidfile = File.join(@directory, "demo", "tmp", "pids", "css.pid")
