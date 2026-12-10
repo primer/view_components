@@ -23,49 +23,7 @@ const isPopoverOpen = (() => {
 
 const TOOLTIP_SR_ONLY_CLASS = 'sr-only'
 
-type Direction = 'n' | 's' | 'e' | 'w' | 'ne' | 'se' | 'nw' | 'sw'
-
-const DIRECTION_CLASSES = [
-  'tooltip-n',
-  'tooltip-s',
-  'tooltip-e',
-  'tooltip-w',
-  'tooltip-ne',
-  'tooltip-se',
-  'tooltip-nw',
-  'tooltip-sw',
-]
-
-function closeOpenTooltips(except?: Element) {
-  for (const tooltip of openTooltips) {
-    if (tooltip === except) continue
-    if (isPopoverOpen(tooltip)) {
-      tooltip.hidePopover()
-    } else {
-      openTooltips.delete(tooltip)
-    }
-  }
-}
-
-function focusOutListener() {
-  closeOpenTooltips()
-}
-
-function focusInListener(event: Event) {
-  setTimeout(() => {
-    for (const tooltip of openTooltips) {
-      if (isPopoverOpen(tooltip) && tooltip.showReason === 'focus' && tooltip.control !== event.target) {
-        tooltip.hidePopover()
-      }
-    }
-  }, 0)
-}
-
-const tooltips = new Set<ToolTipElement>()
-const openTooltips = new Set<ToolTipElement>()
-class ToolTipElement extends HTMLElement {
-  styles() {
-    return `
+const TOOLTIP_STYLES = `
       :host {
         --tooltip-top: var(--tool-tip-position-top, 0);
         --tooltip-left: var(--tool-tip-position-left, 0);
@@ -167,9 +125,128 @@ class ToolTipElement extends HTMLElement {
         }
       }
     `
+
+const styleSheets = new WeakMap<Document, CSSStyleSheet | null>()
+
+function getStyleSheet(doc: Document): CSSStyleSheet | null {
+  if (styleSheets.has(doc)) return styleSheets.get(doc) ?? null
+  let sheet: CSSStyleSheet | null = null
+  try {
+    const SheetConstructor = doc.defaultView?.CSSStyleSheet ?? CSSStyleSheet
+    const candidate = new SheetConstructor()
+    if (typeof candidate.replaceSync === 'function') {
+      candidate.replaceSync(TOOLTIP_STYLES)
+      sheet = candidate
+    }
+  } catch {
+    sheet = null
+  }
+  styleSheets.set(doc, sheet)
+  return sheet
+}
+
+type Direction = 'n' | 's' | 'e' | 'w' | 'ne' | 'se' | 'nw' | 'sw'
+
+const DIRECTION_CLASSES = [
+  'tooltip-n',
+  'tooltip-s',
+  'tooltip-e',
+  'tooltip-w',
+  'tooltip-ne',
+  'tooltip-se',
+  'tooltip-nw',
+  'tooltip-sw',
+]
+
+function closeOpenTooltips(except?: Element) {
+  for (const tooltip of openTooltips) {
+    if (tooltip === except) continue
+    if (isPopoverOpen(tooltip)) {
+      tooltip.hidePopover()
+    } else {
+      openTooltips.delete(tooltip)
+    }
+  }
+}
+
+function focusOutListener() {
+  if (openTooltips.size === 0) return
+  closeOpenTooltips()
+}
+
+function focusInListener(event: Event) {
+  if (openTooltips.size === 0 && pendingFocusShows === 0) return
+  setTimeout(() => {
+    for (const tooltip of openTooltips) {
+      if (isPopoverOpen(tooltip) && tooltip.showReason === 'focus' && tooltip.control !== event.target) {
+        tooltip.hidePopover()
+      }
+    }
+  }, 0)
+}
+
+function keyDownListener(event: KeyboardEvent) {
+  if (openTooltips.size === 0 || event.key !== 'Escape') return
+  const tooltipsToHide: ToolTipElement[] = []
+  for (const tooltip of openTooltips) {
+    if (tooltip.ownerDocument !== event.currentTarget) continue
+    if (isPopoverOpen(tooltip)) {
+      if (tooltip.control) {
+        tooltipsToHide.push(tooltip)
+      }
+    } else {
+      openTooltips.delete(tooltip)
+    }
+  }
+  if (tooltipsToHide.length === 0) return
+
+  /* eslint-disable-next-line no-restricted-syntax */
+  event.stopImmediatePropagation()
+  event.preventDefault()
+
+  queueMicrotask(() => {
+    for (const tooltip of tooltipsToHide) {
+      if (isPopoverOpen(tooltip)) {
+        tooltip.hidePopover()
+      }
+    }
+  })
+}
+
+const documentTooltipCounts = new WeakMap<Document, number>()
+
+function registerDocumentListeners(doc: Document) {
+  const count = documentTooltipCounts.get(doc) ?? 0
+  documentTooltipCounts.set(doc, count + 1)
+  if (count === 0) {
+    doc.addEventListener('focusout', focusOutListener)
+    doc.addEventListener('focusin', focusInListener)
+    doc.addEventListener('keydown', keyDownListener, {capture: true})
+  }
+}
+
+function unregisterDocumentListeners(doc: Document) {
+  const count = documentTooltipCounts.get(doc) ?? 0
+  if (count <= 1) {
+    documentTooltipCounts.delete(doc)
+    doc.removeEventListener('focusout', focusOutListener)
+    doc.removeEventListener('focusin', focusInListener)
+    doc.removeEventListener('keydown', keyDownListener, {capture: true})
+  } else {
+    documentTooltipCounts.set(doc, count - 1)
+  }
+}
+
+const openTooltips = new Set<ToolTipElement>()
+let pendingFocusShows = 0
+
+class ToolTipElement extends HTMLElement {
+  styles() {
+    return TOOLTIP_STYLES
   }
 
   #abortController: AbortController | undefined
+  #registeredDocument: Document | null = null
   #align: AnchorAlignment = 'center'
   #side: AnchorSide = 'outside-bottom'
   #allowUpdatePosition = false
@@ -223,14 +300,28 @@ class ToolTipElement extends HTMLElement {
   }
 
   connectedCallback() {
-    tooltips.add(this)
+    if (this.#registeredDocument !== this.ownerDocument) {
+      if (this.#registeredDocument) unregisterDocumentListeners(this.#registeredDocument)
+      this.#registeredDocument = this.ownerDocument
+      registerDocumentListeners(this.#registeredDocument)
+    }
     this.#updateControlReference()
     this.#updateDirection()
     if (!this.shadowRoot) {
       const shadow = this.attachShadow({mode: 'open'})
-      const style = shadow.appendChild(document.createElement('style'))
-      style.textContent = this.styles()
-      shadow.appendChild(document.createElement('slot'))
+      const sheet = this.styles === ToolTipElement.prototype.styles ? getStyleSheet(this.ownerDocument) : null
+      if (sheet && 'adoptedStyleSheets' in shadow) {
+        try {
+          shadow.adoptedStyleSheets = [sheet]
+        } catch {
+          const style = shadow.appendChild(this.ownerDocument.createElement('style'))
+          style.textContent = this.styles()
+        }
+      } else {
+        const style = shadow.appendChild(this.ownerDocument.createElement('style'))
+        style.textContent = this.styles()
+      }
+      shadow.appendChild(this.ownerDocument.createElement('slot'))
     }
     this.#update(false)
     this.#allowUpdatePosition = true
@@ -239,7 +330,10 @@ class ToolTipElement extends HTMLElement {
   }
 
   disconnectedCallback() {
-    tooltips.delete(this)
+    if (this.#registeredDocument) {
+      unregisterDocumentListeners(this.#registeredDocument)
+      this.#registeredDocument = null
+    }
     openTooltips.delete(this)
     this.#abortController?.abort()
   }
@@ -266,22 +360,23 @@ class ToolTipElement extends HTMLElement {
       event.type === 'mouseleave' &&
       (event as MouseEvent).relatedTarget !== this.control &&
       (event as MouseEvent).relatedTarget !== this
-    const isEscapeKeydown = event.type === 'keydown' && (event as KeyboardEvent).key === 'Escape'
     const isMouseDownOnButton = event.type === 'mousedown' && event.currentTarget === this.control
     const isOpeningOtherPopover =
       event.type === 'beforetoggle' && event.currentTarget !== this && (event as ToggleEvent).newState === 'open'
-    const shouldHide = isMouseLeaveFromButton || isEscapeKeydown || isMouseDownOnButton || isOpeningOtherPopover
+    const shouldHide = isMouseLeaveFromButton || isMouseDownOnButton || isOpeningOtherPopover
 
-    if (showing && isEscapeKeydown) {
-      /* eslint-disable-next-line no-restricted-syntax */
-      event.stopImmediatePropagation()
-      event.preventDefault()
+    const isPendingFocusShow = !showing && shouldShow && event.type === 'focus'
+    if (isPendingFocusShow) pendingFocusShows += 1
+    try {
+      await Promise.resolve()
+    } finally {
+      if (isPendingFocusShow) pendingFocusShows -= 1
     }
 
-    await Promise.resolve()
-    if (!showing && shouldShow && !isPopoverOpen(this)) {
+    if (!showing && shouldShow && this.isConnected && !isPopoverOpen(this)) {
       this.#showReason = event.type === 'mouseenter' ? 'mouse' : 'focus'
       this.showPopover()
+      if (isPopoverOpen(this)) openTooltips.add(this)
     } else if (showing && shouldHide && isPopoverOpen(this)) {
       this.hidePopover()
     }
@@ -338,9 +433,6 @@ class ToolTipElement extends HTMLElement {
     this.control.popoverTargetElement?.addEventListener('beforetoggle', this, {
       signal,
     })
-    this.ownerDocument.addEventListener('focusout', focusOutListener)
-    this.ownerDocument.addEventListener('focusin', focusInListener)
-    this.ownerDocument.addEventListener('keydown', this, {signal, capture: true})
   }
 
   #updateControlReference() {

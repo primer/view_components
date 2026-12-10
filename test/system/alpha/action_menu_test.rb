@@ -860,5 +860,98 @@ module Alpha
       assert page.evaluate_script("window.activatedItemChecked")
       assert_equal "Fast forward", page.evaluate_script("window.activatedItemText")
     end
+
+    def test_closed_anchored_position_skips_update_on_connect_and_positions_on_open
+      visit_preview(:default)
+
+      result = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        const origUpdate = window.AnchoredPositionElement.prototype.update
+        const updatedIds = []
+        window.AnchoredPositionElement.prototype.update = function() {
+          updatedIds.push(this.id)
+          return origUpdate.call(this)
+        }
+
+        const btn = document.createElement('button')
+        btn.id = 'test-anchor-btn'
+        btn.textContent = 'Anchor'
+
+        const closedPopover = document.createElement('anchored-position')
+        closedPopover.id = 'closed-popover-anchor'
+        closedPopover.setAttribute('anchor', 'test-anchor-btn')
+        closedPopover.setAttribute('popover', 'auto')
+        closedPopover.textContent = 'Closed'
+
+        const visibleAnchor = document.createElement('anchored-position')
+        visibleAnchor.id = 'visible-inline-anchor'
+        visibleAnchor.setAttribute('anchor', 'test-anchor-btn')
+        visibleAnchor.textContent = 'Visible'
+
+        document.body.append(btn, closedPopover, visibleAnchor)
+        const updatesAfterConnect = [...updatedIds]
+
+        closedPopover.showPopover()
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const closedTopAfterOpen = closedPopover.style.top
+          const updatesAfterOpen = [...updatedIds]
+          closedPopover.hidePopover()
+          closedPopover.remove()
+          visibleAnchor.remove()
+          btn.remove()
+          window.AnchoredPositionElement.prototype.update = origUpdate
+          callback({updatesAfterConnect, updatesAfterOpen, closedTopAfterOpen})
+        }))
+      JS
+
+      refute_includes result["updatesAfterConnect"], "closed-popover-anchor"
+      assert_includes result["updatesAfterConnect"], "visible-inline-anchor"
+      assert_includes result["updatesAfterOpen"], "closed-popover-anchor"
+      assert_match(/\d+px/, result["closedTopAfterOpen"])
+    end
+
+    def test_anchored_position_cleans_up_global_listeners_on_disconnect
+      visit_preview(:default)
+
+      result = evaluate_script(<<~JS)
+        (() => {
+          for (const el of [...document.querySelectorAll('anchored-position')]) el.remove()
+
+          const activeWindowListeners = []
+          const origWinAdd = window.addEventListener.bind(window)
+          window.addEventListener = function(type, listener, options) {
+            if (type === 'scroll' || type === 'resize') {
+              activeWindowListeners.push({type, capture: Boolean(typeof options === 'object' ? options?.capture : options), signal: options?.signal})
+            }
+            return origWinAdd(type, listener, options)
+          }
+
+          try {
+            const btn = document.createElement('button')
+            btn.id = 'vp-anchor-btn'
+            const vp = document.createElement('anchored-position')
+            vp.setAttribute('anchor', 'vp-anchor-btn')
+            vp.setAttribute('popover', 'auto')
+            vp.setAttribute('display-in-viewport', '')
+            document.body.append(btn, vp)
+
+            const addedWhileConnected = activeWindowListeners.length
+            const allActiveBeforeDisconnect = activeWindowListeners.every(l => !l.signal?.aborted)
+
+            vp.remove()
+            btn.remove()
+
+            const allAbortedAfterDisconnect = activeWindowListeners.every(l => l.signal?.aborted)
+            return {addedWhileConnected, allActiveBeforeDisconnect, allAbortedAfterDisconnect}
+          } finally {
+            window.addEventListener = origWinAdd
+          }
+        })()
+      JS
+
+      assert_operator result["addedWhileConnected"], :>=, 3
+      assert result["allActiveBeforeDisconnect"]
+      assert result["allAbortedAfterDisconnect"]
+    end
   end
 end
