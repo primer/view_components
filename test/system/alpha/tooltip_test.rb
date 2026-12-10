@@ -221,6 +221,45 @@ module Alpha
       assert iframe_result["hasDifferentSheetInIframe"]
       assert_equal 0, iframe_result["fallbackStyleCount"]
       assert iframe_result["restoredOriginalSheet"]
+
+      # Verify fallback <style> is still installed when a polyfill injects a <style> during attachShadow()
+      # and constructed stylesheets are unavailable in that document
+      polyfill_fallback = evaluate_script(<<~JS)
+        (() => {
+          const iframe = document.createElement('iframe')
+          document.body.append(iframe)
+          try {
+            const iframeWin = iframe.contentWindow
+            const iframeDoc = iframe.contentDocument
+            const origAttachShadow = Element.prototype.attachShadow
+            iframeWin.CSSStyleSheet = function() { throw new Error('unsupported') }
+            const btn = iframeDoc.createElement('button')
+            btn.id = 'polyfill-style-btn'
+            const tip = document.createElement('tool-tip')
+            tip.setAttribute('for', 'polyfill-style-btn')
+            tip.setAttribute('popover', 'manual')
+            tip.textContent = 'Polyfill fallback'
+            tip.attachShadow = function(init) {
+              const shadow = origAttachShadow.call(this, init)
+              const polyfillStyle = iframeDoc.createElement('style')
+              polyfillStyle.textContent = ':host { display: none; }'
+              shadow.appendChild(polyfillStyle)
+              return shadow
+            }
+            iframeDoc.body.append(btn, tip)
+            const styles = [...tip.shadowRoot.querySelectorAll('style')].map(s => s.textContent)
+            return {
+              styleCount: styles.length,
+              hasTooltipStyles: styles.some(css => css.includes('--tool-tip-position-top')),
+            }
+          } finally {
+            iframe.remove()
+          }
+        })()
+      JS
+
+      assert_equal 2, polyfill_fallback["styleCount"]
+      assert polyfill_fallback["hasTooltipStyles"]
     end
 
     def test_shared_keydown_and_escape_handling_with_multiple_tooltips
@@ -322,6 +361,34 @@ module Alpha
       JS
       refute consecutive_open["tip1Open"]
       assert consecutive_open["tip2Open"]
+
+      # Capture-phase toggle listener that closes tip1 and opens tip2 must not let tip1 dismiss tip2
+      toggle_handoff = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        const tip1 = document.querySelector("tool-tip[for='button-1']")
+        const tip2 = document.querySelector("tool-tip[for='button-2']")
+        const onToggle = event => {
+          if (event.newState === 'open') {
+            tip1.hidePopover()
+            tip2.showPopover()
+          }
+        }
+        tip1.addEventListener('toggle', onToggle, {capture: true, once: true})
+        tip1.showPopover()
+        setTimeout(() => {
+          const result = {
+            tip1Open: tip1.matches(':popover-open'),
+            tip1SrOnly: tip1.classList.contains('sr-only'),
+            tip2Open: tip2.matches(':popover-open'),
+          }
+          if (tip1.matches(':popover-open')) tip1.hidePopover()
+          if (tip2.matches(':popover-open')) tip2.hidePopover()
+          callback(result)
+        }, 50)
+      JS
+      refute toggle_handoff["tip1Open"]
+      assert toggle_handoff["tip1SrOnly"]
+      assert toggle_handoff["tip2Open"]
 
       # Disconnecting all tooltips removes shared document listeners; reconnecting adds them once
       listener_counts = evaluate_script(<<~JS)

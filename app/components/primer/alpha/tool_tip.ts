@@ -255,6 +255,7 @@ class ToolTipElement extends HTMLElement {
 
   #abortController: AbortController | undefined
   #registeredDocument: Document | null = null
+  #fallbackStyle: HTMLStyleElement | null = null
   #align: AnchorAlignment = 'center'
   #side: AnchorSide = 'outside-bottom'
   #allowUpdatePosition = false
@@ -331,12 +332,12 @@ class ToolTipElement extends HTMLElement {
   }
 
   #adoptStyles(shadow: ShadowRoot) {
-    if (shadow.querySelector('style')) return
+    if (this.#fallbackStyle && this.#fallbackStyle.parentNode === shadow) return
     const sheet = this.styles === ToolTipElement.prototype.styles ? getStyleSheet(this.ownerDocument) : null
     if (sheet && 'adoptedStyleSheets' in shadow) {
       if (shadow.adoptedStyleSheets.includes(sheet)) return
       try {
-        shadow.adoptedStyleSheets = [sheet]
+        shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, sheet]
         return
       } catch {
         // Fall back to <style> below if adopting fails
@@ -344,7 +345,8 @@ class ToolTipElement extends HTMLElement {
     }
     const style = this.ownerDocument.createElement('style')
     style.textContent = this.styles()
-    shadow.prepend(style)
+    shadow.appendChild(style)
+    this.#fallbackStyle = style
   }
 
   #onOwnBeforeToggle = (event: Event) => {
@@ -416,7 +418,7 @@ class ToolTipElement extends HTMLElement {
   static observedAttributes = ['data-type', 'data-direction', 'id', 'for']
 
   #update(isOpen: boolean) {
-    if (isOpen) {
+    if (isOpen && isPopoverOpen(this)) {
       const openSeq = openTooltips.get(this) ?? markTooltipOpen(this)
       this.classList.remove(TOOLTIP_SR_ONLY_CLASS)
       closeOpenTooltips(this, openSeq)
