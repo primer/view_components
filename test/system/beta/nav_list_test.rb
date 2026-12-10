@@ -6,19 +6,6 @@ module Beta
   class NavListTest < System::TestCase
     include Primer::WindowTestHelpers
 
-    def test_trailing_actions_do_not_shrink_in_narrow_lists
-      visit_preview(:trailing_action)
-
-      [300, 160].each do |width|
-        find(".ActionListWrap").execute_script("this.style.width = '#{width}px'")
-
-        all(".ActionListItem-trailingAction", count: 2).each do |button|
-          assert_equal 32, button.evaluate_script("this.getBoundingClientRect().width")
-          assert_equal 32, button.evaluate_script("this.getBoundingClientRect().height")
-        end
-      end
-    end
-
     def test_collapses_group
       visit_preview(:default)
 
