@@ -7,6 +7,18 @@ module Alpha
     include Primer::JsTestHelpers
     include Primer::WindowTestHelpers
 
+    def test_trailing_actions_do_not_shrink_in_narrow_lists
+      visit_preview(:item_trailing_action)
+
+      [300, 160].each do |width|
+        find(".ActionListWrap").execute_script("this.style.width = '#{width}px'")
+
+        button = find(".ActionListItem-trailingAction")
+        assert_equal 32, button.evaluate_script("this.getBoundingClientRect().width")
+        assert_equal 32, button.evaluate_script("this.getBoundingClientRect().height")
+      end
+    end
+
     def test_js_truncate_label_shows_tooltip
       visit_preview(:long_label_with_tooltip)
       window.resize(width: 200, height: 200)
