@@ -303,6 +303,26 @@ module Alpha
       assert programmatic_escape["e2Prevented"]
       assert programmatic_escape["closedAfterShowPopover"]
 
+      # Consecutive programmatic opens before async toggle runs must keep the newer tooltip open
+      consecutive_open = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        const tip1 = document.querySelector("tool-tip[for='button-1']")
+        const tip2 = document.querySelector("tool-tip[for='button-2']")
+        tip1.showPopover()
+        tip2.showPopover()
+        setTimeout(() => {
+          const result = {
+            tip1Open: tip1.matches(':popover-open'),
+            tip2Open: tip2.matches(':popover-open'),
+          }
+          if (tip1.matches(':popover-open')) tip1.hidePopover()
+          if (tip2.matches(':popover-open')) tip2.hidePopover()
+          callback(result)
+        }, 50)
+      JS
+      refute consecutive_open["tip1Open"]
+      assert consecutive_open["tip2Open"]
+
       # Disconnecting all tooltips removes shared document listeners; reconnecting adds them once
       listener_counts = evaluate_script(<<~JS)
         (() => {

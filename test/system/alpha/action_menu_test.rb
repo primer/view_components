@@ -958,5 +958,99 @@ module Alpha
       assert result["allActiveBeforeDisconnect"]
       assert result["allAbortedAfterDisconnect"]
     end
+
+    def test_anchored_position_partitions_observers_per_document
+      visit_preview(:default)
+
+      result = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        for (const el of [...document.querySelectorAll('anchored-position')]) el.remove()
+
+        const iframe = document.createElement('iframe')
+        document.body.append(iframe)
+        const iframeWin = iframe.contentWindow
+        const iframeDoc = iframe.contentDocument
+
+        const parentSignals = []
+        const iframeSignals = []
+        const origParentAdd = window.addEventListener.bind(window)
+        const origIframeAdd = iframeWin.addEventListener.bind(iframeWin)
+
+        window.addEventListener = function(type, listener, options) {
+          if (type === 'scroll' || type === 'resize') parentSignals.push(options?.signal)
+          return origParentAdd(type, listener, options)
+        }
+        iframeWin.addEventListener = function(type, listener, options) {
+          if (type === 'scroll' || type === 'resize') iframeSignals.push(options?.signal)
+          return origIframeAdd(type, listener, options)
+        }
+
+        const parentBtn = document.createElement('button')
+        parentBtn.id = 'parent-vp-btn'
+        const parentVp = document.createElement('anchored-position')
+        parentVp.setAttribute('anchor', 'parent-vp-btn')
+        parentVp.setAttribute('popover', 'auto')
+        parentVp.setAttribute('display-in-viewport', '')
+        document.body.append(parentBtn, parentVp)
+
+        const iframeBtn = iframeDoc.createElement('button')
+        iframeBtn.id = 'iframe-vp-btn'
+        const iframeVp = document.createElement('anchored-position')
+        iframeVp.setAttribute('anchor', 'iframe-vp-btn')
+        iframeVp.setAttribute('popover', 'auto')
+        iframeVp.setAttribute('display-in-viewport', '')
+        iframeDoc.body.append(iframeBtn, iframeVp)
+        iframeVp.showPopover()
+
+        let iframeUpdates = 0
+        const origUpdate = iframeVp.update
+        iframeVp.update = function() {
+          iframeUpdates++
+          return origUpdate.call(this)
+        }
+
+        requestAnimationFrame(() => {
+          iframeUpdates = 0
+          iframeWin.visualViewport?.dispatchEvent(new iframeWin.Event('resize'))
+          const updatesAfterIframeViewportResize = iframeUpdates
+
+          parentVp.remove()
+          parentBtn.remove()
+          const parentAbortedAfterParentRemove = parentSignals.length > 0 && parentSignals.every(s => s?.aborted)
+          const iframeStillActiveAfterParentRemove = iframeSignals.length > 0 && iframeSignals.every(s => !s?.aborted)
+
+          iframeUpdates = 0
+          iframeWin.visualViewport?.dispatchEvent(new iframeWin.Event('resize'))
+          const updatesAfterParentRemoved = iframeUpdates
+
+          iframeVp.hidePopover()
+          iframeVp.remove()
+          iframeBtn.remove()
+          const iframeAbortedAfterIframeRemove = iframeSignals.every(s => s?.aborted)
+
+          window.addEventListener = origParentAdd
+          iframeWin.addEventListener = origIframeAdd
+          iframe.remove()
+
+          callback({
+            parentListenerCount: parentSignals.length,
+            iframeListenerCount: iframeSignals.length,
+            updatesAfterIframeViewportResize,
+            parentAbortedAfterParentRemove,
+            iframeStillActiveAfterParentRemove,
+            updatesAfterParentRemoved,
+            iframeAbortedAfterIframeRemove,
+          })
+        })
+      JS
+
+      assert_operator result["parentListenerCount"], :>=, 3
+      assert_operator result["iframeListenerCount"], :>=, 3
+      assert_operator result["updatesAfterIframeViewportResize"], :>=, 1
+      assert result["parentAbortedAfterParentRemove"]
+      assert result["iframeStillActiveAfterParentRemove"]
+      assert_operator result["updatesAfterParentRemoved"], :>=, 1
+      assert result["iframeAbortedAfterIframeRemove"]
+    end
   end
 end

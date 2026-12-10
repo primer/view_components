@@ -158,9 +158,10 @@ const DIRECTION_CLASSES = [
   'tooltip-sw',
 ]
 
-function closeOpenTooltips(except?: Element) {
-  for (const tooltip of openTooltips) {
+function closeOpenTooltips(except?: ToolTipElement, maxOpenSeq?: number) {
+  for (const [tooltip, openSeq] of openTooltips) {
     if (tooltip === except) continue
+    if (maxOpenSeq !== undefined && openSeq > maxOpenSeq) continue
     if (isPopoverOpen(tooltip)) {
       tooltip.hidePopover()
     } else {
@@ -177,7 +178,7 @@ function focusOutListener() {
 function focusInListener(event: Event) {
   if (openTooltips.size === 0 && pendingFocusShows === 0) return
   setTimeout(() => {
-    for (const tooltip of openTooltips) {
+    for (const tooltip of openTooltips.keys()) {
       if (isPopoverOpen(tooltip) && tooltip.showReason === 'focus' && tooltip.control !== event.target) {
         tooltip.hidePopover()
       }
@@ -188,7 +189,7 @@ function focusInListener(event: Event) {
 function keyDownListener(event: KeyboardEvent) {
   if (openTooltips.size === 0 || event.key !== 'Escape') return
   const tooltipsToHide: ToolTipElement[] = []
-  for (const tooltip of openTooltips) {
+  for (const tooltip of openTooltips.keys()) {
     if (tooltip.ownerDocument !== event.currentTarget) continue
     if (isPopoverOpen(tooltip)) {
       if (tooltip.control) {
@@ -237,8 +238,15 @@ function unregisterDocumentListeners(doc: Document) {
   }
 }
 
-const openTooltips = new Set<ToolTipElement>()
+const openTooltips = new Map<ToolTipElement, number>()
+let nextOpenSeq = 0
 let pendingFocusShows = 0
+
+function markTooltipOpen(tooltip: ToolTipElement) {
+  const seq = ++nextOpenSeq
+  openTooltips.set(tooltip, seq)
+  return seq
+}
 
 class ToolTipElement extends HTMLElement {
   styles() {
@@ -292,7 +300,7 @@ class ToolTipElement extends HTMLElement {
       openTooltips.delete(this)
     } else if (!value && !isPopoverOpen(this)) {
       this.showPopover()
-      if (isPopoverOpen(this)) openTooltips.add(this)
+      if (isPopoverOpen(this) && !openTooltips.has(this)) markTooltipOpen(this)
     }
   }
 
@@ -342,7 +350,7 @@ class ToolTipElement extends HTMLElement {
   #onOwnBeforeToggle = (event: Event) => {
     const newState = (event as ToggleEvent).newState
     if (newState === 'open') {
-      openTooltips.add(this)
+      markTooltipOpen(this)
     } else if (newState === 'closed') {
       openTooltips.delete(this)
     }
@@ -395,7 +403,7 @@ class ToolTipElement extends HTMLElement {
     if (!showing && shouldShow && this.isConnected && !isPopoverOpen(this)) {
       this.#showReason = event.type === 'mouseenter' ? 'mouse' : 'focus'
       this.showPopover()
-      if (isPopoverOpen(this)) openTooltips.add(this)
+      if (isPopoverOpen(this) && !openTooltips.has(this)) markTooltipOpen(this)
     } else if (showing && shouldHide && isPopoverOpen(this)) {
       this.hidePopover()
     }
@@ -409,9 +417,9 @@ class ToolTipElement extends HTMLElement {
 
   #update(isOpen: boolean) {
     if (isOpen) {
-      openTooltips.add(this)
+      const openSeq = openTooltips.get(this) ?? markTooltipOpen(this)
       this.classList.remove(TOOLTIP_SR_ONLY_CLASS)
-      closeOpenTooltips(this)
+      closeOpenTooltips(this, openSeq)
       this.#updatePosition()
     } else {
       openTooltips.delete(this)
