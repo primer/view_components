@@ -2,154 +2,76 @@
 title: Linting
 ---
 
-Primer ViewComponents offers a suite of linters to make writing UI more consistent. We provide custom linters for [erb-lint](https://github.com/Shopify/erb-lint) and cops for [rubocop](https://github.com/rubocop/rubocop).
+Primer ViewComponents uses [Herb](https://herb-tools.dev) for HTML and ERB syntax, formatting, accessibility, deprecation, and component-migration checks.
 
 ## Linting this repository
 
-Run `npm run lint:herb` to check HTML and ERB syntax, formatting, and accessibility with [Herb](https://herb-tools.dev). CI runs the same command. `.herb.yml` explicitly enables the existing checks without opting into unrelated new rules.
+Install JavaScript dependencies with `npm ci`, then run:
 
-Run `script/erblint` for Primer-specific migration and deprecation checks and embedded Ruby cops. Default ERB Lint rules are disabled in this repository because Herb owns those checks.
+```sh
+npm run lint:herb
+npm run lint:herb:fix
+npm run test:herb-rules
+```
 
-## Setup
+`.herb.yml` explicitly enables the rules used by this repository. New Herb rules are not enabled automatically. CI runs both the Herb rule tests and the whole-repository linter.
 
-### rubocop
+## Using Primer's custom rules
 
-To use our custom cops, you have to inherit our gem configuration in `.rubocop.yml`:
+The custom rules are published from the `@primer/view-components/herb-rules` package subpath. Install Herb alongside the Primer ViewComponents package in the consuming application's development dependencies:
 
-```yml
+```sh
+npm install --save-dev @herb-tools/linter
+```
+
+Add a local adapter under `.herb/rules/` so Herb can discover a rule. Herb expects one default-exported rule class per adapter:
+
+```js
+import {customRules} from '@primer/view-components/herb-rules'
+
+export default customRules.ButtonComponentMigrationCounter
+```
+
+Enable the rule by its configured name in `.herb.yml`:
+
+```yaml
+linter:
+  rules:
+    primer-button-component-migration:
+      enabled: true
+```
+
+The repository includes adapters for all Primer migration rules. Choose and enable only the rules appropriate for the consuming application.
+
+Custom deprecations for Herb belong in `.herb/primer-deprecations.yml`; see the deprecation guide for its format. Herb rule scoping should use Herb's `include` and `exclude` configuration instead of the former `ignore_files` option. Custom Ruby match patterns from ERB Lint configurations must be implemented as local Herb rules; they are not read from `.erb_lint.yml`.
+
+## Writing a rule
+
+Implement a Herb `ParserRule` or `SourceRule` in `herb/`, export it from `herb/rules.mjs`, add a `.herb/rules/` adapter, and cover its diagnostics and any autofix with a test under `test/herb/`. Keep custom rules opt-in for downstream applications and use stable rule names in `.herb.yml` and `herb:disable` comments.
+
+Rules that analyze Ruby inside ERB should use Herb's parsed ERB/Ruby representation when possible; avoid broad source-text matches that can misidentify comments, strings, or dynamic values. Keep transformations conservative and preserve unhandled markup rather than guessing how to map HTML attributes to component arguments.
+
+Use file-scoped suppressions to track existing migration debt:
+
+```erb
+<%# herb:disable primer-deprecated-components 2 %>
+```
+
+The count baselines the current number of offenses for that rule in the file. Herb reports when the count drifts; `herb-disable-comment-out-of-date` must remain enabled so adding new offenses does not silently grow the baseline. Use line-scoped `herb:disable rule-name` comments for a small, intentional exception.
+
+ERB Lint's `DUMP_LINT_DATA`, `.erblint-counter-ignore.json`, and `override_ignores_if_correctable` options have no direct Herb equivalent. Use Herb's JSON output for machine-readable diagnostics, counted file-scoped suppressions for existing offenses, and `herb-lint --fix` for supported corrections.
+
+## RuboCop
+
+To use Primer's custom cops, inherit the gem configuration in `.rubocop.yml`:
+
+```yaml
 inherit_gem:
   primer_view_components: lib/rubocop/config/default.yml
 ```
 
-You can also modify that configuration enabling/disabling the cops you want:
+The embedded Ruby migration cops are available as `Migrations/IconButtonComponent` and `Migrations/TruncateComponent`. They are loaded with the Primer RuboCop cops and do not depend on Herb or ERB Lint.
 
-```yml
-Primer/NoTagMemoize:
-  Enabled: false
-```
+## Component migration rules
 
-### erb-lint
-
-To get access to our ERB linters, create a `.erb_linters/primer.rb` file with:
-
-```rb
-require "primer/view_components/linters"
-```
-
-Then, you can enable them in `.erb_lint.yml`. E.g.:
-
-```yml
-linters:
-  ButtonComponentMigrationCounter:
-    enabled: true
-```
-
-If you also want to add our cops when linting ERB, you can modify your `.erb_lint.yml` to have:
-
-```yml
-linters:
-  Rubocop:
-    enabled: true
-    rubocop_config:
-      inherit_gem:
-        primer_view_components: lib/rubocop/config/default.yml
-```
-
-## Building linters
-
-Linters have been extremely helpful tools to migrate code from old HTML to components. It keeps human errors like typos out of the migrations and can surface many cases at once.
-We want to build linters for **all** of our components, so it's a good idea to explain how to do it.
-
-### Linter structure
-
-Before building a new linter, we need to understand their structure and how they work.
-
-![diagram](https://user-images.githubusercontent.com/11280312/130091242-e47b1b51-9fde-4880-a885-e6cb3098ad74.png)
-
-#### BaseLinter
-
-This class holds the main linter logic, interpreting the AST and building a "tag tree", linking each tag with its closing tag. Knowing where each block starts and ends allows us to apply autocorrections using `do/end` blocks.
-
-#### Autocorrectable
-
-This module has the autocorrection logic, which will transform HTML attributes into component arguments. It will also build the replacement code for said HTML.
-
-#### ArgumentMappers
-
-These are classes that define which attributes and classes should be converted into arguments. They all should inherit `ERBLint::Linters::ArgumentMappers::Base`, which provides an interface to return the arguments as a hash or string.
-The `Base` class will also make sure that all autocorrections take SystemArguments into consideration.
-
-### Configuration
-
-Since all the logic matching is extracted to `BaseLinter`, we need to set some parameters in our class to create a linter.
-
-To help keep arguments in sync, we provide a `Primer::ViewComponents::Constants.get` helper, which can get constant values from our components. This will guarantee that when we update our components, it will also update the linters.
-
-#### Basic configuration
-
-If a linter does not provide autocorrection, you only need to inherit from `BaseLinter` and set the following constants:
-
-##### TAGS (required)
-
-The `TAGS` constant holds an array of all the valid HTML tags for this component. This will be used by `BaseLinter` to check if a node is a candidate for a component.
-
-E.g.: `button, summary, a` for a `ButtonComponent`.
-
-##### MESSAGE (required)
-
-This is the message that will be displayed when there is an offense. Most of them follow the same template but can be customized.
-
-##### CLASSES (optional)
-
-The `CLASSES` constant will have a list of classes that may indicate that an HTML node corresponds to a component. This will only be checked if the node passed the `TAGS` check.
-
-E.g.: `btn, btn-link` for a `ButtonComponent`.
-
-##### REQUIRED_ARGUMENTS (optional)
-
-A list of arguments that are required for a component. Each item in the list can be either a string or a regex.
-
-E.g.: `/for|value/, "aria-label"` for `ClipboardCopy`.
-
-<!-- markdownlint-disable-next-line MD024 -->
-#### Autocorrectable
-
-To enable autocorrection in a linter, make sure to include the `Autocorrectable` module and set the following constants:
-
-##### ARGUMENT_MAPPER (required)
-
-The class responsible for transforming classes and attributes into arguments for the component. See [ArgumentMapper](#argumentmapper) section on how to create a mapper.
-
-##### COMPONENT (required)
-
-The component name for the linter. It will be used on autocorrection to set `COMPONENT.new(arguments)` as a suggestion.
-
-### ArgumentMapper
-
-All mappers follow the same interface provided by `ERBLint::Linters::ArgumentMappers::Base`.
-The base logic will transform:
-
-1. classes in the HTML node into SystemArguments
-2. `aria-` attributes
-3. `data-` attributes
-4. `test_selector`
-5. HTML tag into `tag:`
-
-If the linter needs to transform more attributes or classes into specific values, you'll need to create a new class that inherits `Base`.
-
-#### Custom mapper
-
-Custom mappers have two methods:
-
-##### attribute_to_args
-
-If you need to transform attributes into arguments, you'll need to set a `ATTRIBUTES` constant with the list you want to convert and then implement the `attribute_to_args`.
-That method will be called for each attribute in the constant and must return a hash with the arguments you want.
-
-[Example](https://github.com/primer/view_components/blob/1f2ab39f7dbd21f55b2183607105249df1ccac97/lib/primer/view_components/linters/argument_mappers/button.rb#L35-L49)
-
-##### classes_to_args
-
-This method will receive a list of all the classes and must return a Hash with all the arguments. The hash must also have `classes` key with all the classes that couldn't be mapped (or an empty array).
-
-[Example](https://github.com/primer/view_components/blob/1f2ab39f7dbd21f55b2183607105249df1ccac97/lib/primer/view_components/linters/argument_mappers/button.rb#L51-L66)
+Primer's migration rules cover deprecated APIs, accessibility-sensitive markup, and frequently migrated component HTML. Button, Label, Flash, ClipboardCopy, CloseButton, and IncludeFragment rules offer autofixes when their markup can be mapped safely; unknown attributes, unsupported ERB, and unsafe content remain diagnostics without a fix. The `super` template and IconButton migration rules also offer targeted rewrites. Other migration rules are diagnostic-only. Component-specific conversions should be conservative: not every raw HTML fragment has enough information for a safe automatic component conversion.

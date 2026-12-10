@@ -31,11 +31,11 @@
     "extensions": [
       "castwide.solargraph",
       "kaiwood.endwise",
-      "manuelpuyol.erb-linter",
       "misogi.ruby-rubocop",
       "rebornix.ruby",
       "wingrunr21.vscode-ruby",
       "mutantdino.resourcemonitor",
+      "marcoroth.herb-lsp",
       "vunguyentuan.vscode-postcss",
       "DavidAnson.vscode-markdownlint",
       "stylelint.vscode-stylelint",

@@ -124,10 +124,10 @@
       "problemMatcher": []
     },
     {
-      "label": "erblint: autofix erblint errors",
+      "label": "herb: fix template lint errors",
       "type": "shell",
       "group": "build",
-      "command": "bundle exec erb_lint -a app/components",
+      "command": "npm run lint:herb:fix -- app/components",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated"
@@ -152,7 +152,7 @@
       "problemMatcher": []
     },
     {
-      "label": "erblint: autofix eslint errors",
+      "label": "eslint: autofix errors",
       "type": "shell",
       "group": "build",
       "command": "npm run lint:eslint:fix",

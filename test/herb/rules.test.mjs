@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import test from 'node:test'
+import {fileURLToPath} from 'node:url'
+import {customRuleNames, customRules} from '../../herb/rules.mjs'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const herbLint = join(root, 'node_modules/.bin/herb-lint')
+
+function lint(ruleName, source) {
+  const directory = mkdtempSync(join(root, 'test/herb/fixture-'))
+  const file = join(directory, 'fixture.html.erb')
+
+  try {
+    writeFileSync(file, source)
+    const result = spawnSync(herbLint, ['--only', ruleName, '--json', file], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+
+    return {status: result.status, output: JSON.parse(result.stdout)}
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+}
+
+function autofix(ruleName, source) {
+  const rule = new customRules[ruleName]()
+  const offense = rule.check(source).find(candidate => candidate.autofixContext)
+  return offense ? rule.autofix(offense, source) : null
+}
+
+function lintAndFix(ruleName, source) {
+  const directory = mkdtempSync(join(root, 'test/herb/fixture-'))
+  const file = join(directory, 'fixture.html.erb')
+
+  try {
+    writeFileSync(file, source)
+    const result = spawnSync(herbLint, ['--only', ruleName, '--fix', file], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+
+    return {status: result.status, source: readFileSync(file, 'utf8')}
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+}
+
+test('exports a Herb rule for every migrated Primer linter', () => {
+  assert.equal(customRuleNames.length, 21)
+  assert.equal(new Set(customRuleNames).size, customRuleNames.length)
+})
+
+test('detects legacy button markup with an ERB class interpolation', () => {
+  const result = lint('primer-button-component-migration', '<a class="btn <%= @button_classes %>">Save</a>')
+
+  assert.equal(result.status, 1)
+  assert.equal(result.output.offenses.length, 1)
+  assert.match(result.output.offenses[0].message, /Primer::Beta::Button/)
+})
+
+test('prefers the close button rule over the generic button rule', () => {
+  const source = '<button class="btn close-button">Close</button>'
+
+  assert.equal(lint('primer-button-component-migration', source).output.offenses.length, 0)
+  assert.equal(lint('primer-close-button-component-migration', source).output.offenses.length, 1)
+})
+
+test('detects deprecated components from the published component status data', () => {
+  const offenses = new customRules.DeprecatedComponentsCounter().check('<%= render Primer::BlankslateComponent.new %>')
+
+  assert.equal(offenses.length, 1)
+  assert.match(offenses[0].message, /deprecated/)
+})
+
+test('merges application deprecations into the Herb rule without changing the Ruby registry', () => {
+  const directory = mkdtempSync(join(root, 'test/herb/fixture-'))
+  const herbDirectory = join(directory, '.herb')
+
+  try {
+    mkdirSync(herbDirectory)
+    writeFileSync(
+      join(herbDirectory, 'primer-deprecations.yml'),
+      'deprecations:\n  - component: "Custom::DeprecatedComponent"\n    autocorrect: false\n    replacement: "Custom::Replacement"\n',
+    )
+
+    const source = '<%= render Custom::DeprecatedComponent.new %>'
+    const offenses = new customRules.DeprecatedComponentsCounter().check(source, {projectPath: directory})
+
+    assert.equal(offenses.length, 1)
+    assert.match(offenses[0].message, /Custom::Replacement/)
+  } finally {
+    rmSync(directory, {recursive: true, force: true})
+  }
+})
+
+test('detects deprecated component markup and Ruby tag syntax', () => {
+  const html = lint('primer-details-menu-migration', '<details-menu></details-menu>')
+  const ruby = lint('primer-details-menu-migration', '<%= content_tag(:div, tag: :"details-menu") %>')
+
+  assert.equal(html.output.offenses.length, 1)
+  assert.equal(ruby.output.offenses.length, 1)
+})
+
+test('does not interpret an unrelated attribute as a component class', () => {
+  const offenses = new customRules.FlashMigrationCounter().check('<div data-class="flash">Content</div>')
+
+  assert.equal(offenses.length, 0)
+})
+
+test('supports Herb autofixes with exact source ranges', () => {
+  const Rule = customRules.SuperInComponentTemplates
+  const rule = new Rule()
+  const source = 'before <% super %> after'
+  const [offense] = rule.check(source)
+
+  assert.ok(offense)
+  assert.equal(rule.autofix(offense, source), 'before <% render_parent %> after')
+})
+
+test('maps safe legacy component markup to equivalent Herb autofixes', () => {
+  assert.equal(
+    autofix('ButtonComponentMigrationCounter', '<button class="btn" disabled type="submit">Save</button>'),
+    '<%= render Primer::Beta::Button.new(disabled: true, type: :submit) do %>Save<% end %>',
+  )
+  assert.equal(
+    autofix('ButtonComponentMigrationCounter', '<a class="btn-link">Continue</a>'),
+    '<%= render Primer::Beta::Button.new(tag: :a, scheme: :link) do %>Continue<% end %>',
+  )
+  assert.equal(
+    autofix('ButtonComponentMigrationCounter', '<button class="btn btn-sm btn-primary">Save</button>'),
+    '<%= render Primer::Beta::Button.new(size: :small, scheme: :primary) do %>Save<% end %>',
+  )
+  assert.equal(
+    autofix('LabelComponentMigrationCounter', '<span class="Label Label--large Label--primary">Label</span>'),
+    '<%= render Primer::Beta::Label.new(size: :large, scheme: :primary) do %>Label<% end %>',
+  )
+  assert.equal(
+    autofix('FlashMigrationCounter', '<div class="flash flash-warn flash-full">Flash</div>'),
+    '<%= render Primer::Alpha::Banner.new(scheme: :warning, full: true) do %>Flash<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'ClipboardCopyComponentMigrationCounter',
+      '<clipboard-copy value="copy" aria-label="Copy">Copy</clipboard-copy>',
+    ),
+    '<%= render Primer::Beta::ClipboardCopy.new(value: "copy", "aria-label": "Copy") do %>Copy<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'ClipboardCopyComponentMigrationCounter',
+      '<clipboard-copy value="<%= clipboard_value %>" aria-label="Copy">Copy</clipboard-copy>',
+    ),
+    '<%= render Primer::Beta::ClipboardCopy.new(value: clipboard_value, "aria-label": "Copy") do %>Copy<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="/path" loading="lazy">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "/path", loading: "lazy") do %>Content<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="path-<%= resource_id %>" loading="lazy">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "path-#{ resource_id }", loading: "lazy") do %>Content<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="path-<%= resource_id("record") %>" loading="lazy">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "path-#{ resource_id("record") }", loading: "lazy") do %>Content<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment class="custom" data-target="results">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(classes: "custom", "data-target": "results") do %>Content<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'CloseButtonComponentMigrationCounter',
+      '<button class="close-button" aria-label="Close"><%= octicon(:x) %></button>',
+    ),
+    '<%= render Primer::Beta::CloseButton.new("aria-label": "Close") %>',
+  )
+  assert.equal(
+    autofix(
+      'CloseButtonComponentMigrationCounter',
+      '<button class="close-button"><%= primer_octicon(:x, aria: { label: "Close menu" }) %></button>',
+    ),
+    '<%= render Primer::Beta::CloseButton.new("aria-label": "Close menu") %>',
+  )
+})
+
+test('refuses component autofixes for unsafe or unsupported markup', () => {
+  assert.equal(autofix('ButtonComponentMigrationCounter', '<button class="btn" unknown="value">Save</button>'), null)
+  assert.equal(autofix('FlashMigrationCounter', '<div class="flash"><span>Flash</span></div>'), null)
+  assert.equal(autofix('FlashMigrationCounter', '<div class="flash">Flash <%= @message %></div>'), null)
+  assert.equal(
+    autofix('CloseButtonComponentMigrationCounter', '<button class="close-button"><%= octicon(:x) %></button>'),
+    null,
+  )
+  assert.equal(
+    autofix(
+      'CloseButtonComponentMigrationCounter',
+      '<button class="close-button" aria-label="Close"><%= octicon(:x, class: "custom") %></button>',
+    ),
+    null,
+  )
+  assert.equal(
+    autofix('ButtonComponentMigrationCounter', '<button class="btn" <%= custom_attributes %>>Save</button>'),
+    null,
+  )
+})
+
+test('applies nested component conversions through Herb --fix', () => {
+  const source = '<button class="btn"><button class="btn btn-primary">Save</button></button>'
+  const result = lintAndFix('primer-button-component-migration', source)
+
+  assert.equal(result.status, 0)
+  assert.equal(
+    result.source,
+    '<%= render Primer::Beta::Button.new do %><%= render Primer::Beta::Button.new(scheme: :primary) do %>Save<% end %><% end %>',
+  )
+
+  const secondRun = lintAndFix('primer-button-component-migration', result.source)
+  assert.equal(secondRun.status, 0)
+  assert.equal(secondRun.source, result.source)
+})
+
+test('applies nested Label, ClipboardCopy, and IncludeFragment conversions', () => {
+  const examples = [
+    {
+      rule: 'primer-label-component-migration',
+      source: '<span class="Label Label--primary"><span class="Label Label--danger">Text</span></span>',
+      expected:
+        '<%= render Primer::Beta::Label.new(scheme: :primary) do %><%= render Primer::Beta::Label.new(scheme: :danger) do %>Text<% end %><% end %>',
+    },
+    {
+      rule: 'primer-clipboard-copy-component-migration',
+      source:
+        '<clipboard-copy value="one" aria-label="Copy"><clipboard-copy value="two" aria-label="Copy">Text</clipboard-copy></clipboard-copy>',
+      expected:
+        '<%= render Primer::Beta::ClipboardCopy.new(value: "one", "aria-label": "Copy") do %><%= render Primer::Beta::ClipboardCopy.new(value: "two", "aria-label": "Copy") do %>Text<% end %><% end %>',
+    },
+    {
+      rule: 'primer-include-fragment-component-migration',
+      source: '<include-fragment src="/one"><include-fragment src="/two">Text</include-fragment></include-fragment>',
+      expected:
+        '<%= render Primer::Alpha::IncludeFragment.new(src: "/one") do %><%= render Primer::Alpha::IncludeFragment.new(src: "/two") do %>Text<% end %><% end %>',
+    },
+  ]
+
+  for (const example of examples) {
+    const result = lintAndFix(example.rule, example.source)
+    assert.equal(result.status, 0)
+    assert.equal(result.source, example.expected)
+  }
+})
+
+test('preserves an unsafe parent while fixing a safe nested component', () => {
+  const source = '<button class="btn" unsupported="value"><button class="btn btn-primary">Save</button></button>'
+  const result = lintAndFix('primer-button-component-migration', source)
+
+  assert.equal(result.status, 1)
+  assert.equal(
+    result.source,
+    '<button class="btn" unsupported="value"><%= render Primer::Beta::Button.new(scheme: :primary) do %>Save<% end %></button>',
+  )
+})
