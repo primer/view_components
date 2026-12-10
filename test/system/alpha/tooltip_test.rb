@@ -190,6 +190,37 @@ module Alpha
       assert_equal [0, 0, 0], result["styleTags"]
       assert_equal 1, result["fallbackStyleCount"]
       assert_equal 0, result["fallbackAdoptedCount"]
+
+      # Verify moving a connected tooltip into another document re-adopts the destination document's stylesheet
+      iframe_result = evaluate_script(<<~JS)
+        (() => {
+          const iframe = document.createElement('iframe')
+          document.body.append(iframe)
+          try {
+            const tip = document.querySelector('tool-tip')
+            const originalSheet = tip.shadowRoot.adoptedStyleSheets[0]
+            iframe.contentDocument.body.append(tip)
+            const adoptedCount = tip.shadowRoot.adoptedStyleSheets.length
+            const newSheet = tip.shadowRoot.adoptedStyleSheets[0]
+            const fallbackStyleCount = tip.shadowRoot.querySelectorAll('style').length
+            document.body.append(tip)
+            const restoredSheet = tip.shadowRoot.adoptedStyleSheets[0]
+            return {
+              adoptedCount,
+              hasDifferentSheetInIframe: Boolean(newSheet && newSheet !== originalSheet),
+              fallbackStyleCount,
+              restoredOriginalSheet: restoredSheet === originalSheet,
+            }
+          } finally {
+            iframe.remove()
+          }
+        })()
+      JS
+
+      assert_equal 1, iframe_result["adoptedCount"]
+      assert iframe_result["hasDifferentSheetInIframe"]
+      assert_equal 0, iframe_result["fallbackStyleCount"]
+      assert iframe_result["restoredOriginalSheet"]
     end
 
     def test_shared_keydown_and_escape_handling_with_multiple_tooltips
@@ -243,6 +274,34 @@ module Alpha
       assert_selector("tool-tip[for='button-2']", visible: :visible)
       find("button#button-2").send_keys(:escape)
       assert_selector("tool-tip[for='button-2']", visible: :hidden)
+
+      # Programmatic open (hiddenFromView = false and showPopover()) followed immediately by Escape
+      programmatic_escape = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        const tip = document.querySelector("tool-tip[for='button-1']")
+        tip.hiddenFromView = false
+        const e1 = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})
+        document.dispatchEvent(e1)
+        queueMicrotask(() => {
+          const closedAfterHiddenFromView = !tip.matches(':popover-open')
+          tip.showPopover()
+          const e2 = new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})
+          document.dispatchEvent(e2)
+          queueMicrotask(() => {
+            const closedAfterShowPopover = !tip.matches(':popover-open')
+            callback({
+              e1Prevented: e1.defaultPrevented,
+              closedAfterHiddenFromView,
+              e2Prevented: e2.defaultPrevented,
+              closedAfterShowPopover,
+            })
+          })
+        })
+      JS
+      assert programmatic_escape["e1Prevented"]
+      assert programmatic_escape["closedAfterHiddenFromView"]
+      assert programmatic_escape["e2Prevented"]
+      assert programmatic_escape["closedAfterShowPopover"]
 
       # Disconnecting all tooltips removes shared document listeners; reconnecting adds them once
       listener_counts = evaluate_script(<<~JS)

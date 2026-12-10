@@ -895,18 +895,23 @@ module Alpha
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const closedTopAfterOpen = closedPopover.style.top
           const updatesAfterOpen = [...updatedIds]
+          const countBeforeClose = updatedIds.length
           closedPopover.hidePopover()
-          closedPopover.remove()
-          visibleAnchor.remove()
-          btn.remove()
-          window.AnchoredPositionElement.prototype.update = origUpdate
-          callback({updatesAfterConnect, updatesAfterOpen, closedTopAfterOpen})
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const updatesAfterClose = updatedIds.slice(countBeforeClose)
+            closedPopover.remove()
+            visibleAnchor.remove()
+            btn.remove()
+            window.AnchoredPositionElement.prototype.update = origUpdate
+            callback({updatesAfterConnect, updatesAfterOpen, updatesAfterClose, closedTopAfterOpen})
+          }))
         }))
       JS
 
       refute_includes result["updatesAfterConnect"], "closed-popover-anchor"
       assert_includes result["updatesAfterConnect"], "visible-inline-anchor"
       assert_includes result["updatesAfterOpen"], "closed-popover-anchor"
+      refute_includes result["updatesAfterClose"], "closed-popover-anchor"
       assert_match(/\d+px/, result["closedTopAfterOpen"])
     end
 

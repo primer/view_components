@@ -289,8 +289,10 @@ class ToolTipElement extends HTMLElement {
   set hiddenFromView(value: true | false) {
     if (value && isPopoverOpen(this)) {
       this.hidePopover()
+      openTooltips.delete(this)
     } else if (!value && !isPopoverOpen(this)) {
       this.showPopover()
+      if (isPopoverOpen(this)) openTooltips.add(this)
     }
   }
 
@@ -309,24 +311,41 @@ class ToolTipElement extends HTMLElement {
     this.#updateDirection()
     if (!this.shadowRoot) {
       const shadow = this.attachShadow({mode: 'open'})
-      const sheet = this.styles === ToolTipElement.prototype.styles ? getStyleSheet(this.ownerDocument) : null
-      if (sheet && 'adoptedStyleSheets' in shadow) {
-        try {
-          shadow.adoptedStyleSheets = [sheet]
-        } catch {
-          const style = shadow.appendChild(this.ownerDocument.createElement('style'))
-          style.textContent = this.styles()
-        }
-      } else {
-        const style = shadow.appendChild(this.ownerDocument.createElement('style'))
-        style.textContent = this.styles()
-      }
+      this.#adoptStyles(shadow)
       shadow.appendChild(this.ownerDocument.createElement('slot'))
+    } else {
+      this.#adoptStyles(this.shadowRoot)
     }
     this.#update(false)
     this.#allowUpdatePosition = true
 
     this.#updateControl()
+  }
+
+  #adoptStyles(shadow: ShadowRoot) {
+    if (shadow.querySelector('style')) return
+    const sheet = this.styles === ToolTipElement.prototype.styles ? getStyleSheet(this.ownerDocument) : null
+    if (sheet && 'adoptedStyleSheets' in shadow) {
+      if (shadow.adoptedStyleSheets.includes(sheet)) return
+      try {
+        shadow.adoptedStyleSheets = [sheet]
+        return
+      } catch {
+        // Fall back to <style> below if adopting fails
+      }
+    }
+    const style = this.ownerDocument.createElement('style')
+    style.textContent = this.styles()
+    shadow.prepend(style)
+  }
+
+  #onOwnBeforeToggle = (event: Event) => {
+    const newState = (event as ToggleEvent).newState
+    if (newState === 'open') {
+      openTooltips.add(this)
+    } else if (newState === 'closed') {
+      openTooltips.delete(this)
+    }
   }
 
   disconnectedCallback() {
@@ -422,6 +441,7 @@ class ToolTipElement extends HTMLElement {
     this.#abortController = new AbortController()
     const {signal} = this.#abortController
 
+    this.addEventListener('beforetoggle', this.#onOwnBeforeToggle, {signal})
     this.addEventListener('mouseleave', this, {signal})
     this.addEventListener('toggle', this, {signal})
     this.control.addEventListener('mouseenter', this, {signal})

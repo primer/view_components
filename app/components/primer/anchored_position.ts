@@ -37,7 +37,12 @@ const isPopoverOpen = (() => {
   return (el: Element) => (selector ? el.matches(selector) : setSelector(el))
 })()
 
-const {observe: updateWhenVisible, syncViewportAnchor} = (() => {
+const {
+  observe: updateWhenVisible,
+  syncViewportAnchor,
+  deactivateAnchor,
+  reactivateAnchor,
+} = (() => {
   const anchors = new Set<AnchoredPositionElement>()
   const connectedAnchors = new Set<AnchoredPositionElement>()
   const viewportAnchors = new Set<AnchoredPositionElement>()
@@ -49,7 +54,9 @@ const {observe: updateWhenVisible, syncViewportAnchor} = (() => {
 
   function updateAnchors() {
     for (const anchor of anchors) {
-      if (!anchor.displayInViewport) anchor.update()
+      if (!anchor.displayInViewport && (!anchor.hasAttribute('popover') || isPopoverOpen(anchor))) {
+        anchor.update()
+      }
     }
     for (const anchor of viewportAnchors) {
       if (isVisible(anchor)) anchor.update()
@@ -171,7 +178,24 @@ const {observe: updateWhenVisible, syncViewportAnchor} = (() => {
     }
   }
 
-  return {observe, syncViewportAnchor: syncViewport}
+  function deactivate(el: AnchoredPositionElement) {
+    if (!anchors.delete(el)) return
+    syncResizeObservation(el)
+    syncGlobalObservers(el.ownerDocument)
+  }
+
+  function reactivate(el: AnchoredPositionElement) {
+    if (!connectedAnchors.has(el) || anchors.has(el) || !intersectionObserver) return
+    intersectionObserver.unobserve(el)
+    intersectionObserver.observe(el)
+  }
+
+  return {
+    observe,
+    syncViewportAnchor: syncViewport,
+    deactivateAnchor: deactivate,
+    reactivateAnchor: reactivate,
+  }
 })()
 
 export default class AnchoredPositionElement extends HTMLElement implements PositionSettings {
@@ -268,11 +292,13 @@ export default class AnchoredPositionElement extends HTMLElement implements Posi
   #beforeToggle = (event: Event) => {
     if ((event as ToggleEvent).newState === 'closed') {
       cancelAnimationFrame(this.#animationFrame)
+      deactivateAnchor(this)
       this.#resizeObserver?.disconnect()
       this.#observedElements.clear()
       this.#activeOptionState = null
       return
     }
+    reactivateAnchor(this)
     this.update()
   }
 
