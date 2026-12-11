@@ -6,7 +6,7 @@ Components within PVC should be marked as deprecated by updating `lib/primer/dep
 
 For integration with other apps and services, a developer may provide a custom yaml file or call the deprecations API directly, to register a custom deprecated component.
 
-For Herb linting, add the same entries to `.herb/primer-deprecations.yml`:
+Use `lib/primer/deprecations.yml` to register custom deprecations for Herb and Ruby:
 
 ```yml
 deprecations:
@@ -16,7 +16,7 @@ deprecations:
     guide: 'https://example.com/some/guide'
 ```
 
-Herb reads this file from the consuming application's project root. It merges these entries with Primer's built-in deprecations; a custom entry for an existing component overrides the built-in entry. Keep Ruby runtime registration as well if the application still needs the deprecation at runtime or in RuboCop.
+Herb reads this file from the consuming application's project root and merges its entries with Primer's built-in deprecations. A custom entry for an existing component overrides the built-in entry. Register the file with the Ruby API as well if the application needs the deprecation at runtime or in RuboCop.
 
 The Ruby API remains available for runtime and RuboCop use:
 

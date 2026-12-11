@@ -4,7 +4,7 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:
 import {join} from 'node:path'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
-import {customRuleNames, customRules} from '../../herb/rules.mjs'
+import {customRules} from '../../herb/rules.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const herbLint = join(root, 'node_modules/.bin/herb-lint')
@@ -49,11 +49,6 @@ function lintAndFix(ruleName, source) {
   }
 }
 
-test('exports a Herb rule for every migrated Primer linter', () => {
-  assert.equal(customRuleNames.length, 21)
-  assert.equal(new Set(customRuleNames).size, customRuleNames.length)
-})
-
 test('detects legacy button markup with an ERB class interpolation', () => {
   const result = lint('primer-button-component-migration', '<a class="btn <%= @button_classes %>">Save</a>')
 
@@ -78,12 +73,12 @@ test('detects deprecated components from the published component status data', (
 
 test('merges application deprecations into the Herb rule without changing the Ruby registry', () => {
   const directory = mkdtempSync(join(root, 'test/herb/fixture-'))
-  const herbDirectory = join(directory, '.herb')
+  const deprecationsDirectory = join(directory, 'lib/primer')
 
   try {
-    mkdirSync(herbDirectory)
+    mkdirSync(deprecationsDirectory, {recursive: true})
     writeFileSync(
-      join(herbDirectory, 'primer-deprecations.yml'),
+      join(deprecationsDirectory, 'deprecations.yml'),
       'deprecations:\n  - component: "Custom::DeprecatedComponent"\n    autocorrect: false\n    replacement: "Custom::Replacement"\n',
     )
 

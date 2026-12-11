@@ -3,15 +3,6 @@
 require "lib/test_helper"
 
 class Primer::ViewComponents::ConstantsTest < Minitest::Test
-  def test_get_scalar
-    default_tag = Primer::ViewComponents::Constants.get(
-      component: "Primer::Beta::BaseButton",
-      constant: "DEFAULT_TAG"
-    )
-
-    assert_equal "button", default_tag
-  end
-
   def test_get_array
     tag_options = Primer::ViewComponents::Constants.get(
       component: "Primer::Beta::BaseButton",
@@ -19,6 +10,10 @@ class Primer::ViewComponents::ConstantsTest < Minitest::Test
     )
 
     assert_equal tag_options, %w[button a summary clipboard-copy]
+    assert_equal(
+      Primer::ViewComponents::Constants.get(component: "Primer::Beta::BaseButton", constant: "DEFAULT_TAG"),
+      tag_options.first
+    )
   end
 
   def test_get_symbolizes_array_elements

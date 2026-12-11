@@ -124,7 +124,7 @@ function sourceRule(ruleName, findOffenses, autocorrectable = false) {
 
 function getDeprecations(context) {
   const projectPath = context?.projectPath ?? process.cwd()
-  const customFile = join(projectPath, '.herb/primer-deprecations.yml')
+  const customFile = join(projectPath, 'lib/primer/deprecations.yml')
   if (!existsSync(customFile)) return deprecations
 
   const customEntries = parse(readFileSync(customFile, 'utf8'))?.deprecations
