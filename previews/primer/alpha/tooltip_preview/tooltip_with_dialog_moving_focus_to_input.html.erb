@@ -15,8 +15,9 @@
   An input
   <input type="text" id="input" autocomplete="off">
 </label>
-<script>
-  document.querySelector('#my-dialog').addEventListener('close', function () {
-    document.querySelector('#input').focus();
-  });
+<script data-preview-ids="my-dialog input">
+  {
+    const [dialog, input] = document.currentScript.dataset.previewIds.split(' ').map(id => document.getElementById(id))
+    dialog.addEventListener('close', () => input.focus())
+  }
 </script>
