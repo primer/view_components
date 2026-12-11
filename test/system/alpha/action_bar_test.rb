@@ -128,6 +128,136 @@ class IntegrationAlphaActionBarTest < System::TestCase
     assert page.evaluate_script("document.activeElement.querySelector('svg.octicon-paperclip')")
   end
 
+  def test_update_without_visibility_change_does_not_touch_the_dom
+    visit_preview(:default)
+    assert_items_visible(count: 9)
+
+    keyboard.type(:tab, :right, :right)
+    assert_equal 2, focused_item_index
+
+    evaluate_multiline_script(<<~JS)
+      window.actionBarMutations = []
+      new MutationObserver(records => {
+        // tooltips reposition asynchronously after the key presses above; they aren't managed by action-bar
+        for (const record of records) {
+          if (record.target.tagName !== 'TOOL-TIP') window.actionBarMutations.push(record.attributeName)
+        }
+      }).observe(document.querySelector('action-bar'), {subtree: true, attributeFilter: ['tabindex', 'style', 'hidden']})
+    JS
+
+    update_action_bar
+
+    assert_equal [], page.evaluate_script("window.actionBarMutations")
+    assert_items_visible(count: 9)
+
+    # arrow keys continue from the focused item, skipping the divider
+    keyboard.type(:right)
+    assert_equal 4, focused_item_index
+  end
+
+  def test_update_without_visibility_change_preserves_roving_tabindex
+    visit_preview(:default)
+    assert_items_visible(count: 9)
+
+    keyboard.type(:tab, :right, :right)
+    assert_equal 2, focused_item_index
+
+    mouse.click(x: 0, y: 0)
+    update_action_bar
+    keyboard.type(:tab)
+
+    assert_equal 2, focused_item_index
+  end
+
+  def test_reconnect_rebuilds_focus_zone
+    visit_preview(:default)
+    assert_items_visible(count: 9)
+
+    keyboard.type(:tab, :right, :right)
+    assert_equal 2, focused_item_index
+
+    mouse.click(x: 0, y: 0)
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      const bar = document.querySelector('action-bar')
+      const parent = bar.parentNode
+      const next = bar.nextSibling
+      bar.remove()
+      parent.insertBefore(bar, next)
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    JS
+    keyboard.type(:tab)
+
+    assert_equal 0, focused_item_index
+  end
+
+  def test_disconnect_with_pending_update_does_not_rebuild_focus_zone_while_detached
+    visit_preview(:default)
+    assert_items_visible(count: 9)
+
+    keyboard.type(:tab, :right, :right)
+    assert_equal 2, focused_item_index
+
+    mouse.click(x: 0, y: 0)
+
+    detached_mutations = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      const bar = document.querySelector('action-bar')
+      const parent = bar.parentNode
+      const next = bar.nextSibling
+
+      bar.update()
+      bar.remove()
+
+      // Observe after remove() so teardown's own tabindex cleanup isn't counted
+      const mutations = []
+      const observer = new MutationObserver(records => {
+        for (const record of records) {
+          if (record.target.tagName !== 'TOOL-TIP') mutations.push(record.attributeName)
+        }
+      })
+      observer.observe(bar, {subtree: true, attributeFilter: ['tabindex', 'style', 'hidden']})
+
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Updating while already detached should also be ignored
+        bar.update()
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          observer.disconnect()
+          window.__detachedBar = {bar, parent, next}
+          done(mutations)
+        }))
+      }))
+    JS
+
+    assert_equal [], detached_mutations
+
+    # Reattaching after detached frames still rebuilds the focus zone and resets roving tabindex
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      const {bar, parent, next} = window.__detachedBar
+      delete window.__detachedBar
+      parent.insertBefore(bar, next)
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    JS
+    keyboard.type(:tab)
+
+    assert_equal 0, focused_item_index
+  end
+
+  def focused_item_index
+    page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll('[data-targets="action-bar.items"]')).indexOf(document.activeElement.closest('[data-targets="action-bar.items"]'))
+    JS
+  end
+
+  def update_action_bar
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1]
+      document.querySelector('action-bar').update()
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    JS
+  end
+
   def assert_items_visible(count:)
     actual_count = nil
 
