@@ -860,5 +860,197 @@ module Alpha
       assert page.evaluate_script("window.activatedItemChecked")
       assert_equal "Fast forward", page.evaluate_script("window.activatedItemText")
     end
+
+    def test_closed_anchored_position_skips_update_on_connect_and_positions_on_open
+      visit_preview(:default)
+
+      result = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        const origUpdate = window.AnchoredPositionElement.prototype.update
+        const updatedIds = []
+        window.AnchoredPositionElement.prototype.update = function() {
+          updatedIds.push(this.id)
+          return origUpdate.call(this)
+        }
+
+        const btn = document.createElement('button')
+        btn.id = 'test-anchor-btn'
+        btn.textContent = 'Anchor'
+
+        const closedPopover = document.createElement('anchored-position')
+        closedPopover.id = 'closed-popover-anchor'
+        closedPopover.setAttribute('anchor', 'test-anchor-btn')
+        closedPopover.setAttribute('popover', 'auto')
+        closedPopover.textContent = 'Closed'
+
+        const visibleAnchor = document.createElement('anchored-position')
+        visibleAnchor.id = 'visible-inline-anchor'
+        visibleAnchor.setAttribute('anchor', 'test-anchor-btn')
+        visibleAnchor.textContent = 'Visible'
+
+        document.body.append(btn, closedPopover, visibleAnchor)
+        const updatesAfterConnect = [...updatedIds]
+
+        closedPopover.showPopover()
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const closedTopAfterOpen = closedPopover.style.top
+          const updatesAfterOpen = [...updatedIds]
+          const countBeforeClose = updatedIds.length
+          closedPopover.hidePopover()
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const updatesAfterClose = updatedIds.slice(countBeforeClose)
+            closedPopover.remove()
+            visibleAnchor.remove()
+            btn.remove()
+            window.AnchoredPositionElement.prototype.update = origUpdate
+            callback({updatesAfterConnect, updatesAfterOpen, updatesAfterClose, closedTopAfterOpen})
+          }))
+        }))
+      JS
+
+      refute_includes result["updatesAfterConnect"], "closed-popover-anchor"
+      assert_includes result["updatesAfterConnect"], "visible-inline-anchor"
+      assert_includes result["updatesAfterOpen"], "closed-popover-anchor"
+      refute_includes result["updatesAfterClose"], "closed-popover-anchor"
+      assert_match(/\d+px/, result["closedTopAfterOpen"])
+    end
+
+    def test_anchored_position_cleans_up_global_listeners_on_disconnect
+      visit_preview(:default)
+
+      result = evaluate_script(<<~JS)
+        (() => {
+          for (const el of [...document.querySelectorAll('anchored-position')]) el.remove()
+
+          const activeWindowListeners = []
+          const origWinAdd = window.addEventListener.bind(window)
+          window.addEventListener = function(type, listener, options) {
+            if (type === 'scroll' || type === 'resize') {
+              activeWindowListeners.push({type, capture: Boolean(typeof options === 'object' ? options?.capture : options), signal: options?.signal})
+            }
+            return origWinAdd(type, listener, options)
+          }
+
+          try {
+            const btn = document.createElement('button')
+            btn.id = 'vp-anchor-btn'
+            const vp = document.createElement('anchored-position')
+            vp.setAttribute('anchor', 'vp-anchor-btn')
+            vp.setAttribute('popover', 'auto')
+            vp.setAttribute('display-in-viewport', '')
+            document.body.append(btn, vp)
+
+            const addedWhileConnected = activeWindowListeners.length
+            const allActiveBeforeDisconnect = activeWindowListeners.every(l => !l.signal?.aborted)
+
+            vp.remove()
+            btn.remove()
+
+            const allAbortedAfterDisconnect = activeWindowListeners.every(l => l.signal?.aborted)
+            return {addedWhileConnected, allActiveBeforeDisconnect, allAbortedAfterDisconnect}
+          } finally {
+            window.addEventListener = origWinAdd
+          }
+        })()
+      JS
+
+      assert_operator result["addedWhileConnected"], :>=, 3
+      assert result["allActiveBeforeDisconnect"]
+      assert result["allAbortedAfterDisconnect"]
+    end
+
+    def test_anchored_position_partitions_observers_per_document
+      visit_preview(:default)
+
+      result = driver.evaluate_async_script(<<~JS)
+        const callback = arguments[arguments.length - 1]
+        for (const el of [...document.querySelectorAll('anchored-position')]) el.remove()
+
+        const iframe = document.createElement('iframe')
+        document.body.append(iframe)
+        const iframeWin = iframe.contentWindow
+        const iframeDoc = iframe.contentDocument
+
+        const parentSignals = []
+        const iframeSignals = []
+        const origParentAdd = window.addEventListener.bind(window)
+        const origIframeAdd = iframeWin.addEventListener.bind(iframeWin)
+
+        window.addEventListener = function(type, listener, options) {
+          if (type === 'scroll' || type === 'resize') parentSignals.push(options?.signal)
+          return origParentAdd(type, listener, options)
+        }
+        iframeWin.addEventListener = function(type, listener, options) {
+          if (type === 'scroll' || type === 'resize') iframeSignals.push(options?.signal)
+          return origIframeAdd(type, listener, options)
+        }
+
+        const parentBtn = document.createElement('button')
+        parentBtn.id = 'parent-vp-btn'
+        const parentVp = document.createElement('anchored-position')
+        parentVp.setAttribute('anchor', 'parent-vp-btn')
+        parentVp.setAttribute('popover', 'auto')
+        parentVp.setAttribute('display-in-viewport', '')
+        document.body.append(parentBtn, parentVp)
+
+        const iframeBtn = iframeDoc.createElement('button')
+        iframeBtn.id = 'iframe-vp-btn'
+        const iframeVp = document.createElement('anchored-position')
+        iframeVp.setAttribute('anchor', 'iframe-vp-btn')
+        iframeVp.setAttribute('popover', 'auto')
+        iframeVp.setAttribute('display-in-viewport', '')
+        iframeDoc.body.append(iframeBtn, iframeVp)
+        iframeVp.showPopover()
+
+        let iframeUpdates = 0
+        const origUpdate = iframeVp.update
+        iframeVp.update = function() {
+          iframeUpdates++
+          return origUpdate.call(this)
+        }
+
+        requestAnimationFrame(() => {
+          iframeUpdates = 0
+          iframeWin.visualViewport?.dispatchEvent(new iframeWin.Event('resize'))
+          const updatesAfterIframeViewportResize = iframeUpdates
+
+          parentVp.remove()
+          parentBtn.remove()
+          const parentAbortedAfterParentRemove = parentSignals.length > 0 && parentSignals.every(s => s?.aborted)
+          const iframeStillActiveAfterParentRemove = iframeSignals.length > 0 && iframeSignals.every(s => !s?.aborted)
+
+          iframeUpdates = 0
+          iframeWin.visualViewport?.dispatchEvent(new iframeWin.Event('resize'))
+          const updatesAfterParentRemoved = iframeUpdates
+
+          iframeVp.hidePopover()
+          iframeVp.remove()
+          iframeBtn.remove()
+          const iframeAbortedAfterIframeRemove = iframeSignals.every(s => s?.aborted)
+
+          window.addEventListener = origParentAdd
+          iframeWin.addEventListener = origIframeAdd
+          iframe.remove()
+
+          callback({
+            parentListenerCount: parentSignals.length,
+            iframeListenerCount: iframeSignals.length,
+            updatesAfterIframeViewportResize,
+            parentAbortedAfterParentRemove,
+            iframeStillActiveAfterParentRemove,
+            updatesAfterParentRemoved,
+            iframeAbortedAfterIframeRemove,
+          })
+        })
+      JS
+
+      assert_operator result["parentListenerCount"], :>=, 3
+      assert_operator result["iframeListenerCount"], :>=, 3
+      assert_operator result["updatesAfterIframeViewportResize"], :>=, 1
+      assert result["parentAbortedAfterParentRemove"]
+      assert result["iframeStillActiveAfterParentRemove"]
+      assert_operator result["updatesAfterParentRemoved"], :>=, 1
+      assert result["iframeAbortedAfterIframeRemove"]
+    end
   end
 end

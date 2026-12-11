@@ -18,69 +18,239 @@ function isVisible(element: HTMLElement) {
   return typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.getClientRects().length > 0
 }
 
-const updateWhenVisible = (() => {
-  const anchors = new Set<AnchoredPositionElement>()
-  const connectedAnchors = new Set<AnchoredPositionElement>()
-  let intersectionObserver: IntersectionObserver | null = null
-  let resizeObserver: ResizeObserver | null = null
-  function updateAnchors() {
-    for (const anchor of connectedAnchors) {
-      if (anchor.displayInViewport ? isVisible(anchor) : anchors.has(anchor)) anchor.update()
-    }
-  }
-  function updateViewportAnchors() {
-    for (const anchor of connectedAnchors) {
-      if (anchor.displayInViewport && isVisible(anchor)) anchor.update()
-    }
-  }
-  function updateScrollingViewportAnchors(event: Event) {
-    const target = event.target
-    if (!(target instanceof Node)) return
-    for (const anchor of connectedAnchors) {
-      if (
-        anchor.displayInViewport &&
-        !anchor.contains(target) &&
-        target.contains(anchor.anchorElement) &&
-        isVisible(anchor)
-      ) {
-        anchor.update()
+const isPopoverOpen = (() => {
+  let selector: string
+  function setSelector(el: Element) {
+    try {
+      selector = ':popover-open'
+      return el.matches(selector)
+    } catch {
+      try {
+        selector = ':open'
+        return el.matches(':open')
+      } catch {
+        selector = '.\\:popover-open'
+        return el.matches('.\\:popover-open')
       }
     }
   }
-  return (el: AnchoredPositionElement) => {
-    connectedAnchors.add(el)
-    // eslint-disable-next-line github/prefer-observers
-    window.addEventListener('resize', updateAnchors)
-    // eslint-disable-next-line github/prefer-observers
-    window.addEventListener('scroll', updateAnchors)
-    // eslint-disable-next-line github/prefer-observers
-    window.addEventListener('scroll', updateScrollingViewportAnchors, true)
-    const visualViewport = el.ownerDocument.defaultView?.visualViewport
-    // eslint-disable-next-line github/prefer-observers
-    visualViewport?.addEventListener('resize', updateViewportAnchors)
-    // eslint-disable-next-line github/prefer-observers
-    visualViewport?.addEventListener('scroll', updateViewportAnchors)
-    intersectionObserver ||= new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        const target = entry.target as AnchoredPositionElement
-        if (entry.isIntersecting && connectedAnchors.has(target)) {
-          target.update()
-          anchors.add(target)
-        } else {
-          anchors.delete(target)
+  return (el: Element) => (selector ? el.matches(selector) : setSelector(el))
+})()
+
+interface DocumentObserverState {
+  anchors: Set<AnchoredPositionElement>
+  connectedAnchors: Set<AnchoredPositionElement>
+  viewportAnchors: Set<AnchoredPositionElement>
+  intersectionObserver: IntersectionObserver | null
+  resizeObserver: ResizeObserver | null
+  globalAbortController: AbortController | null
+  viewportAbortController: AbortController | null
+  observedDocumentElement: Element | null
+  updateAnchors: () => void
+  updateViewportAnchors: () => void
+  updateScrollingViewportAnchors: (event: Event) => void
+}
+
+const {
+  observe: updateWhenVisible,
+  syncViewportAnchor,
+  deactivateAnchor,
+  reactivateAnchor,
+} = (() => {
+  const documentStates = new WeakMap<Document, DocumentObserverState>()
+  const elementDocuments = new WeakMap<AnchoredPositionElement, Document>()
+
+  function getDocumentState(doc: Document): DocumentObserverState {
+    const existing = documentStates.get(doc)
+    if (existing) return existing
+
+    const anchors = new Set<AnchoredPositionElement>()
+    const connectedAnchors = new Set<AnchoredPositionElement>()
+    const viewportAnchors = new Set<AnchoredPositionElement>()
+
+    const state: DocumentObserverState = {
+      anchors,
+      connectedAnchors,
+      viewportAnchors,
+      intersectionObserver: null,
+      resizeObserver: null,
+      globalAbortController: null,
+      viewportAbortController: null,
+      observedDocumentElement: null,
+      updateAnchors() {
+        for (const anchor of anchors) {
+          if (!anchor.displayInViewport && (!anchor.hasAttribute('popover') || isPopoverOpen(anchor))) {
+            anchor.update()
+          }
         }
-      }
-    })
-    resizeObserver ||= new ResizeObserver(updateAnchors)
-    resizeObserver.observe(el.ownerDocument.documentElement)
-    resizeObserver.observe(el)
-    intersectionObserver.observe(el)
-    return () => {
-      connectedAnchors.delete(el)
-      anchors.delete(el)
-      resizeObserver?.unobserve(el)
-      intersectionObserver?.unobserve(el)
+        for (const anchor of viewportAnchors) {
+          if (isVisible(anchor)) anchor.update()
+        }
+      },
+      updateViewportAnchors() {
+        for (const anchor of viewportAnchors) {
+          if (isVisible(anchor)) anchor.update()
+        }
+      },
+      updateScrollingViewportAnchors(event: Event) {
+        if (viewportAnchors.size === 0) return
+        const target = event.target
+        const NodeCtor = doc.defaultView?.Node ?? Node
+        if (!(target instanceof NodeCtor) && !(target instanceof Node)) return
+        for (const anchor of viewportAnchors) {
+          if (isVisible(anchor) && !anchor.contains(target) && target.contains(anchor.anchorElement)) {
+            anchor.update()
+          }
+        }
+      },
     }
+
+    documentStates.set(doc, state)
+    return state
+  }
+
+  function ensureResizeObserver(doc: Document, state: DocumentObserverState) {
+    if (!state.resizeObserver) {
+      const ResizeObserverCtor = doc.defaultView?.ResizeObserver ?? ResizeObserver
+      state.resizeObserver = new ResizeObserverCtor(state.updateAnchors)
+    }
+    return state.resizeObserver
+  }
+
+  function syncGlobalObservers(doc: Document, state: DocumentObserverState) {
+    const needsGlobal = state.anchors.size > 0 || state.viewportAnchors.size > 0
+    if (needsGlobal && !state.globalAbortController) {
+      const win = doc.defaultView ?? window
+      state.globalAbortController = new AbortController()
+      const {signal} = state.globalAbortController
+      // eslint-disable-next-line github/prefer-observers
+      win.addEventListener('resize', state.updateAnchors, {signal})
+      // eslint-disable-next-line github/prefer-observers
+      win.addEventListener('scroll', state.updateAnchors, {signal})
+      const resizeObserver = ensureResizeObserver(doc, state)
+      state.observedDocumentElement = doc.documentElement
+      if (state.observedDocumentElement) {
+        resizeObserver.observe(state.observedDocumentElement)
+      }
+    } else if (!needsGlobal && state.globalAbortController) {
+      state.globalAbortController.abort()
+      state.globalAbortController = null
+      if (state.observedDocumentElement) {
+        state.resizeObserver?.unobserve(state.observedDocumentElement)
+        state.observedDocumentElement = null
+      }
+    }
+  }
+
+  function syncViewportListeners(doc: Document, state: DocumentObserverState) {
+    const needsViewport = state.viewportAnchors.size > 0
+    if (needsViewport && !state.viewportAbortController) {
+      const win = doc.defaultView ?? window
+      state.viewportAbortController = new AbortController()
+      const {signal} = state.viewportAbortController
+      // eslint-disable-next-line github/prefer-observers
+      win.addEventListener('scroll', state.updateScrollingViewportAnchors, {capture: true, signal})
+      const visualViewport = win.visualViewport
+      // eslint-disable-next-line github/prefer-observers
+      visualViewport?.addEventListener('resize', state.updateViewportAnchors, {signal})
+      // eslint-disable-next-line github/prefer-observers
+      visualViewport?.addEventListener('scroll', state.updateViewportAnchors, {signal})
+    } else if (!needsViewport && state.viewportAbortController) {
+      state.viewportAbortController.abort()
+      state.viewportAbortController = null
+    }
+  }
+
+  function syncResizeObservation(doc: Document, state: DocumentObserverState, el: AnchoredPositionElement) {
+    if (state.anchors.has(el) || state.viewportAnchors.has(el)) {
+      ensureResizeObserver(doc, state).observe(el)
+    } else {
+      state.resizeObserver?.unobserve(el)
+    }
+  }
+
+  function syncViewport(el: AnchoredPositionElement) {
+    const doc = elementDocuments.get(el)
+    if (!doc) return
+    const state = documentStates.get(doc)
+    if (!state || !state.connectedAnchors.has(el)) return
+    if (el.displayInViewport) {
+      state.viewportAnchors.add(el)
+    } else {
+      state.viewportAnchors.delete(el)
+    }
+    syncResizeObservation(doc, state, el)
+    syncViewportListeners(doc, state)
+    syncGlobalObservers(doc, state)
+  }
+
+  function observe(el: AnchoredPositionElement) {
+    const doc = el.ownerDocument
+    const state = getDocumentState(doc)
+    elementDocuments.set(el, doc)
+    state.connectedAnchors.add(el)
+    if (el.displayInViewport) {
+      state.viewportAnchors.add(el)
+      syncResizeObservation(doc, state, el)
+      syncViewportListeners(doc, state)
+      syncGlobalObservers(doc, state)
+    }
+    if (!state.intersectionObserver) {
+      const IntersectionObserverCtor = doc.defaultView?.IntersectionObserver ?? IntersectionObserver
+      state.intersectionObserver = new IntersectionObserverCtor(entries => {
+        for (const entry of entries) {
+          const target = entry.target as AnchoredPositionElement
+          if (entry.isIntersecting && state.connectedAnchors.has(target)) {
+            state.anchors.add(target)
+            syncResizeObservation(doc, state, target)
+            syncGlobalObservers(doc, state)
+            target.update()
+          } else {
+            state.anchors.delete(target)
+            syncResizeObservation(doc, state, target)
+            syncGlobalObservers(doc, state)
+          }
+        }
+      })
+    }
+    state.intersectionObserver.observe(el)
+    return () => {
+      if (elementDocuments.get(el) === doc) {
+        elementDocuments.delete(el)
+      }
+      state.connectedAnchors.delete(el)
+      state.anchors.delete(el)
+      state.viewportAnchors.delete(el)
+      state.resizeObserver?.unobserve(el)
+      state.intersectionObserver?.unobserve(el)
+      syncViewportListeners(doc, state)
+      syncGlobalObservers(doc, state)
+    }
+  }
+
+  function deactivate(el: AnchoredPositionElement) {
+    const doc = elementDocuments.get(el)
+    if (!doc) return
+    const state = documentStates.get(doc)
+    if (!state || !state.anchors.delete(el)) return
+    syncResizeObservation(doc, state, el)
+    syncGlobalObservers(doc, state)
+  }
+
+  function reactivate(el: AnchoredPositionElement) {
+    const doc = elementDocuments.get(el)
+    if (!doc) return
+    const state = documentStates.get(doc)
+    if (!state || !state.connectedAnchors.has(el) || state.anchors.has(el) || !state.intersectionObserver) return
+    state.intersectionObserver.unobserve(el)
+    state.intersectionObserver.observe(el)
+  }
+
+  return {
+    observe,
+    syncViewportAnchor: syncViewport,
+    deactivateAnchor: deactivate,
+    reactivateAnchor: reactivate,
   }
 })()
 
@@ -175,13 +345,27 @@ export default class AnchoredPositionElement extends HTMLElement implements Posi
   }
 
   #stopObserving: (() => void) | undefined
-  #beforeToggle = () => this.update()
+  #beforeToggle = (event: Event) => {
+    if ((event as ToggleEvent).newState === 'closed') {
+      cancelAnimationFrame(this.#animationFrame)
+      deactivateAnchor(this)
+      this.#resizeObserver?.disconnect()
+      this.#observedElements.clear()
+      this.#activeOptionState = null
+      return
+    }
+    reactivateAnchor(this)
+    this.update()
+  }
+
   connectedCallback() {
     this.addEventListener('beforetoggle', this.#beforeToggle)
     // eslint-disable-next-line github/prefer-observers
     this.addEventListener('scroll', this.#rememberActiveOption)
     this.#stopObserving = updateWhenVisible(this)
-    this.update()
+    if (!this.hasAttribute('popover') || isPopoverOpen(this)) {
+      this.update()
+    }
   }
 
   disconnectedCallback() {
@@ -205,9 +389,20 @@ export default class AnchoredPositionElement extends HTMLElement implements Posi
     'allow-out-of-bounds',
     'display-in-viewport',
   ]
-  attributeChangedCallback() {
+  attributeChangedCallback(name: string) {
+    if (!this.isConnected) return
+    if (name === 'display-in-viewport') {
+      syncViewportAnchor(this)
+    }
+    if (!this.displayInViewport) {
+      this.#mutationObserver?.disconnect()
+      this.#observedAnchor = null
+      this.#activeOptionState = null
+    }
     this.#observeLayout()
-    this.update()
+    if (!this.hasAttribute('popover') || isPopoverOpen(this)) {
+      this.update()
+    }
   }
 
   #getPositionInViewport(anchor: HTMLElement, viewport: DOMRect) {
