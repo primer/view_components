@@ -29,8 +29,7 @@ module Alpha
       end
     end
 
-    # Primitives still needs to correct the dimmed default; the gap tests include that theme.
-    %w[light dark light_colorblind dark_colorblind light_high_contrast dark_high_contrast].each do |theme|
+    %w[light dark dark_dimmed light_colorblind dark_colorblind light_high_contrast dark_high_contrast].each do |theme|
       define_method("test_selected_keyboard_focus_has_default_contrast_in_#{theme}") do
         visit_preview(:playground, theme: theme)
 
