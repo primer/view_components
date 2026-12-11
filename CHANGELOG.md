@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.54.1
+
+### Patch Changes
+
+- [#4298](https://github.com/primer/view_components/pull/4298) [`62159ba`](https://github.com/primer/view_components/commit/62159ba5ab5d0502345b58b6d710a1ee1c7a207d) Thanks [@dylanatsmith](https://github.com/dylanatsmith)! - Prevent NavList and ActionList trailing action buttons from shrinking in narrow containers.
+
 ## 0.54.0
 
 ### Minor Changes
