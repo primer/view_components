@@ -85,3 +85,11 @@ Primer/DeprecatedLabelVariants:
 
 Primer/TestSelector:
   Enabled: true
+
+Migrations/IconButtonComponent:
+  Exclude:
+    - "test/components/icon_button_test.rb"
+
+Migrations/TruncateComponent:
+  Exclude:
+    - "test/components/truncate_test.rb"
