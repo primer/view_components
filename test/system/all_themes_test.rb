@@ -5,7 +5,7 @@ require "system/test_case"
 # All themes repeats each preview once per theme. These checks keep each copy's ID references in its own theme.
 class AllThemesTest < System::TestCase
   def test_each_theme_names_describes_and_activates_its_own_checkbox
-    visit_all_themes("alpha/check_box/with_caption")
+    visit_all_themes(Primer::Alpha::CheckBox, :with_caption)
 
     references = evaluate_script(<<~JS)
       Array.from(document.querySelectorAll(".preview-wrap"), wrap => {
@@ -28,7 +28,7 @@ class AllThemesTest < System::TestCase
   end
 
   def test_a_dialog_and_its_preview_script_use_the_invoking_theme
-    visit_all_themes("alpha/tooltip/tooltip_with_dialog_moving_focus_to_input")
+    visit_all_themes(Primer::Alpha::Tooltip, :tooltip_with_dialog_moving_focus_to_input)
 
     theme = all(".preview-wrap")[1]
     theme.find_button("Focus input").click
@@ -41,7 +41,7 @@ class AllThemesTest < System::TestCase
   end
 
   def test_multiple_descriptions_resolve_in_the_same_theme
-    visit_all_themes("alpha/form_control/playground")
+    visit_all_themes(Primer::Alpha::FormControl, :playground)
 
     descriptions = evaluate_script(<<~JS)
       Array.from(document.querySelectorAll(".preview-wrap"), wrap => {
@@ -53,7 +53,7 @@ class AllThemesTest < System::TestCase
   end
 
   def test_each_svg_use_references_a_symbol_in_its_theme
-    visit_all_themes("alpha/octicon_symbols/default")
+    visit_all_themes(Primer::Alpha::OcticonSymbols, :default)
 
     local_symbols = evaluate_script(<<~JS)
       Array.from(document.querySelectorAll("svg use"), use => {
@@ -65,7 +65,7 @@ class AllThemesTest < System::TestCase
   end
 
   def test_deferred_menu_content_uses_the_invoking_theme
-    theme = open_deferred_menu("with_deferred_content")
+    theme = open_deferred_menu(:with_deferred_content)
 
     theme.find("[role=menuitem]", text: "Show dialog").click
     theme.assert_selector "dialog[open]", text: "Confirm deletion"
@@ -73,10 +73,24 @@ class AllThemesTest < System::TestCase
   end
 
   def test_preloaded_deferred_menu_content_uses_the_invoking_theme
-    theme = open_deferred_menu("with_deferred_preloaded_content")
+    theme = open_deferred_menu(:with_deferred_preloaded_content)
 
     theme.find("[role=menuitem]", text: "Quote reply").click
     theme.assert_no_selector "[role=menuitem]"
+  end
+
+  def test_an_enabled_item_alerts_from_its_theme
+    theme = open_actions_menu
+
+    accept_alert("Foo") { theme.find("[role=menuitem]", text: "Alert").click }
+  end
+
+  def test_a_disabled_item_does_not_alert_from_its_theme
+    theme = open_actions_menu(disable_items: true)
+
+    assert_raises(Capybara::ModalNotFound) do
+      accept_alert(wait: 1) { theme.find("[role=menuitem]", text: "Alert").click }
+    end
   end
 
   def test_an_individual_theme_keeps_the_original_ids
@@ -89,17 +103,29 @@ class AllThemesTest < System::TestCase
 
   private
 
-  def visit_all_themes(path)
-    visit("/rails/view_components/primer/#{path}?theme=all")
+  def visit_all_themes(component, scenario, **params)
+    path = component.name.delete_prefix("Primer::").underscore
+    visit("/rails/view_components/primer/#{path}/#{scenario}?#{params.merge(theme: :all).to_query}")
     assert_selector ".preview-wrap", count: 7
+
+    @axe_rules_to_skip = Primer::Accessibility.axe_rules_to_skip(component: component, scenario_name: scenario, flatten: true)
+    assert_accessible(excludes: @axe_rules_to_skip)
+  end
+
+  def open_actions_menu(**params)
+    visit_all_themes(Primer::Alpha::ActionMenu, :with_actions, **params)
+    theme = all(".preview-wrap")[1]
+    theme.find("button[aria-controls]").click
+    theme
   end
 
   def open_deferred_menu(scenario)
-    visit_all_themes("alpha/action_menu/#{scenario}")
+    visit_all_themes(Primer::Alpha::ActionMenu, scenario)
     theme = all(".preview-wrap")[1]
 
     theme.find("button[aria-controls]").click
     theme.assert_selector "[role=menuitem]", text: "Quote reply"
+    assert_accessible(excludes: @axe_rules_to_skip)
 
     references = evaluate_script(<<~JS)
       (() => {
