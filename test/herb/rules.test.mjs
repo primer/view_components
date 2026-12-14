@@ -116,6 +116,148 @@ test('supports Herb autofixes with exact source ranges', () => {
   assert.equal(rule.autofix(offense, source), 'before <% render_parent %> after')
 })
 
+test('parses quoted greater-than signs in component opening tags', () => {
+  const prefix = '😀 before '
+  const source = `${prefix}<span class="Label" title="1 > 0">Label</span>`
+
+  assert.equal(
+    autofix('LabelComponentMigrationCounter', source),
+    `${prefix}<%= render Primer::Beta::Label.new(title: "1 > 0") do %>Label<% end %>`,
+  )
+})
+
+test('escapes literal Ruby interpolation in converted strings', () => {
+  assert.equal(
+    autofix(
+      'LabelComponentMigrationCounter',
+      '<span class="Label custom-#{name}" title="#{name} #@name #$global">Label</span>',
+    ),
+    '<%= render Primer::Beta::Label.new(classes: "custom-\\#{name}", title: "\\#{name} \\#@name \\#$global") do %>Label<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="path-#{name}-<%= resource_id %>">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "path-\\#{name}-#{ resource_id }") do %>Content<% end %>',
+  )
+})
+
+test('leaves non-output ERB in component attributes diagnostic-only', () => {
+  const source =
+    '<include-fragment src="<% if admin? %>/admin<% else %>/public<% end %>" aria-label="Load">Content</include-fragment>'
+  const [offense] = new customRules.IncludeFragmentComponentMigrationCounter().check(source)
+
+  assert.ok(offense)
+  assert.equal(offense.autofixContext, undefined)
+})
+
+test('rewrites only Ruby super calls', () => {
+  const source = '<%= "super"; :super; # super\n super %>'
+  const [offense] = new customRules.SuperInComponentTemplates().check(source)
+
+  assert.ok(offense)
+  assert.equal(
+    new customRules.SuperInComponentTemplates().autofix(offense, source),
+    '<%= "super"; :super; # super\n render_parent %>',
+  )
+  assert.equal(new customRules.SuperInComponentTemplates().check('<%= "super"; :super %>').length, 0)
+  assert.equal(new customRules.SuperInComponentTemplates().check('<% super("super") %>').length, 0)
+})
+
+test('rewrites only IconButton constructor receivers and preserves box calls', () => {
+  const source = '<%= "Primer::IconButton"; Primer::IconButtonGroup.new; Primer::IconButton.new %>'
+  const [offense] = new customRules.IconButtonComponent().check(source)
+
+  assert.ok(offense)
+  assert.equal(
+    new customRules.IconButtonComponent().autofix(offense, source),
+    '<%= "Primer::IconButton"; Primer::IconButtonGroup.new; Primer::Beta::IconButton.new %>',
+  )
+
+  const withBox = '<%= Primer::IconButton.new(icon: :x, box: true) %>'
+  const [boxOffense] = new customRules.IconButtonComponent().check(withBox)
+  assert.ok(boxOffense)
+  assert.equal(boxOffense.autofixContext, undefined)
+})
+
+test('decodes HTML character references in converted attributes', () => {
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="/path?a=1&amp;b=2">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "/path?a=1&b=2") do %>Content<% end %>',
+  )
+  assert.equal(
+    autofix(
+      'IncludeFragmentComponentMigrationCounter',
+      '<include-fragment src="/path?a=1&amp;b=#{name}-<%= resource_id %>">Content</include-fragment>',
+    ),
+    '<%= render Primer::Alpha::IncludeFragment.new(src: "/path?a=1&b=\\#{name}-#{ resource_id }") do %>Content<% end %>',
+  )
+})
+
+test('leaves unsupported Label tags diagnostic-only', () => {
+  const source = '<strong class="Label">Text</strong>'
+  const [offense] = new customRules.LabelComponentMigrationCounter().check(source)
+
+  assert.ok(offense)
+  assert.equal(offense.autofixContext, undefined)
+})
+
+test('preserves classes not consumed by a ClipboardCopy migration', () => {
+  assert.equal(
+    autofix(
+      'ClipboardCopyComponentMigrationCounter',
+      '<clipboard-copy class="btn btn-sm" value="x" aria-label="Copy">Copy</clipboard-copy>',
+    ),
+    '<%= render Primer::Beta::ClipboardCopy.new(classes: "btn btn-sm", value: "x", "aria-label": "Copy") do %>Copy<% end %>',
+  )
+})
+
+test('preserves a failed CloseButton argument conversion when adding an icon label', () => {
+  const source = '<button class="close-button" id="dismiss"><%= octicon(:x, "aria-label": "Close") %></button>'
+  const [offense] = new customRules.CloseButtonComponentMigrationCounter().check(source)
+
+  assert.ok(offense)
+  assert.equal(offense.autofixContext, undefined)
+})
+
+test('reports ClipboardCopy elements even when required conversion arguments are missing', () => {
+  for (const source of [
+    '<clipboard-copy value="x">Copy</clipboard-copy>',
+    '<clipboard-copy aria-label="Copy">Copy</clipboard-copy>',
+  ]) {
+    const [offense] = new customRules.ClipboardCopyComponentMigrationCounter().check(source)
+    assert.ok(offense)
+    assert.equal(offense.autofixContext, undefined)
+  }
+})
+
+test('limits two-column layout detection to its own children and widths', () => {
+  const rule = new customRules.TwoColumnLayoutMigrationCounter()
+  const valid = '<div class="container-xl"><div class="col-3"></div><div class="col-9"></div></div>'
+
+  assert.equal(rule.check(`${valid}${valid}`).length, 2)
+  assert.equal(
+    rule.check(
+      '<div class="container-xl"></div><div class="container-xl"><div class="col-3"></div><div class="col-9"></div></div>',
+    ).length,
+    1,
+  )
+  assert.equal(
+    rule.check('<div class="container-xl"><div class="col-5"></div><div class="col-7"></div></div>').length,
+    0,
+  )
+  assert.equal(
+    rule.check(
+      '<div class="container-xl"><div class="d-flex"><div class="col-md-3"></div><div class="col-md-9"></div></div></div>',
+    ).length,
+    1,
+  )
+})
+
 test('maps safe legacy component markup to equivalent Herb autofixes', () => {
   assert.equal(
     autofix('ButtonComponentMigrationCounter', '<button class="btn" disabled type="submit">Save</button>'),

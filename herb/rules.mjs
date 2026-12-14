@@ -1,13 +1,24 @@
 import {existsSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {getAttribute, getAttributeValue, getTagLocalName, Location} from '@herb-tools/core'
+import {
+  CHARACTER_REFERENCE_PATTERN,
+  HTML_NAMED_CHARACTER_REFERENCES,
+  getAttribute,
+  getAttributeValue,
+  getTagLocalName,
+  Location,
+} from '@herb-tools/core'
 import {BaseRuleVisitor, ParserRule, SourceRule} from '@herb-tools/linter'
+import {ERBContentNode, HTMLCloseTagNode, HTMLElementNode, HTMLOpenTagNode, Herb} from '@herb-tools/node-wasm'
 import {parse} from 'yaml'
+
+await Herb.load()
 
 const componentClasses = JSON.parse(readFileSync(new URL('../static/classes.json', import.meta.url), 'utf8'))
 const deprecations = parse(
   readFileSync(new URL('../lib/primer/deprecations.yml', import.meta.url), 'utf8'),
 ).deprecations
+const parsedDocuments = new Map()
 
 function locationFor(source, start, end) {
   const startPrefix = source.slice(0, start)
@@ -20,22 +31,81 @@ function locationFor(source, start, end) {
   return Location.from(startLine, startColumn, endLine, endColumn)
 }
 
+function offsetForPosition(source, position) {
+  let lineStart = 0
+  for (let line = 1; line < position.line; line++) {
+    lineStart = source.indexOf('\n', lineStart) + 1
+  }
+
+  const lineEnd = source.indexOf('\n', lineStart)
+  const line = source.slice(lineStart, lineEnd === -1 ? source.length : lineEnd)
+  return lineStart + Array.from(line).slice(0, position.column).join('').length
+}
+
+function parsedDocument(source) {
+  if (!parsedDocuments.has(source)) {
+    if (parsedDocuments.size >= 32) parsedDocuments.delete(parsedDocuments.keys().next().value)
+    parsedDocuments.set(source, Herb.parse(source))
+  }
+
+  return parsedDocuments.get(source).value
+}
+
+function visitNodes(node, callback) {
+  if (!node) return
+  callback(node)
+  for (const child of node.childNodes?.() ?? []) visitNodes(child, callback)
+}
+
 function erbTags(source) {
-  return [...source.matchAll(/<%[=#-]?[\s\S]*?%>/g)].map(match => ({
-    source: match[0],
-    start: match.index,
-    end: match.index + match[0].length,
-  }))
+  const tags = []
+  visitNodes(parsedDocument(source), node => {
+    if (!(node instanceof ERBContentNode)) return
+
+    const start = offsetForPosition(source, node.location.start)
+    const end = offsetForPosition(source, node.location.end)
+    const rubyStart = node.tag_opening ? offsetForPosition(source, node.tag_opening.location.end) : start
+    const rubyEnd = node.tag_closing ? offsetForPosition(source, node.tag_closing.location.start) : end
+    tags.push({
+      source: source.slice(start, end),
+      content: node.content?.value ?? '',
+      start,
+      end,
+      rubyStart,
+      rubyEnd,
+    })
+  })
+
+  return tags
 }
 
 function htmlTags(source) {
-  return [...source.matchAll(/<([a-z][\w:-]*)\b((?:[^<>]|<%[\s\S]*?%>)*)>/gi)].map(match => ({
-    name: match[1].toLowerCase(),
-    attributes: match[2],
-    source: match[0],
-    start: match.index,
-    end: match.index + match[0].length,
-  }))
+  const tags = []
+  visitNodes(parsedDocument(source), node => {
+    if (!(node instanceof HTMLElementNode) || !(node.open_tag instanceof HTMLOpenTagNode)) return
+
+    const start = offsetForPosition(source, node.open_tag.location.start)
+    const end = offsetForPosition(source, node.open_tag.location.end)
+    const nameEnd = offsetForPosition(source, node.open_tag.tag_name.location.end)
+    const attributesEnd = source[end - 2] === '/' ? end - 2 : end - 1
+    const close =
+      node.close_tag instanceof HTMLCloseTagNode
+        ? {
+            start: offsetForPosition(source, node.close_tag.location.start),
+            end: offsetForPosition(source, node.close_tag.location.end),
+          }
+        : null
+    tags.push({
+      name: node.tag_name.value.toLowerCase(),
+      attributes: source.slice(nameEnd, attributesEnd),
+      source: source.slice(start, end),
+      start,
+      end,
+      close,
+    })
+  })
+
+  return tags
 }
 
 function classNames(attributes = '') {
@@ -148,7 +218,7 @@ function getDeprecations(context) {
 
 function matchErb(source, predicate, message, replacementForTag) {
   return erbTags(source)
-    .filter(tag => predicate(tag.source))
+    .filter(tag => predicate(erbRubySource(source, tag)))
     .map(tag => ({
       start: tag.start,
       end: tag.end,
@@ -159,17 +229,94 @@ function matchErb(source, predicate, message, replacementForTag) {
 
 function erbInterpolation(value) {
   const blocks = [...value.matchAll(/<%=(.*?)%>/gs)]
-  if (blocks.length === 0) return JSON.stringify(value)
+  if (/<%(?![=])/.test(value)) return null
+  if (blocks.length === 0) return rubyString(value)
   if (blocks.length === 1 && value.trim() === blocks[0][0]) return blocks[0][1].trim()
 
   let result = ''
   let offset = 0
   for (const block of blocks) {
-    result += `${JSON.stringify(value.slice(offset, block.index)).slice(1, -1)}#{ ${block[1].trim()} }`
+    result += `${escapeRubyString(decodeHtmlEntities(value.slice(offset, block.index)))}#{ ${block[1].trim()} }`
     offset = block.index + block[0].length
   }
-  result += JSON.stringify(value.slice(offset)).slice(1, -1)
+  result += escapeRubyString(decodeHtmlEntities(value.slice(offset)))
   return `"${result}"`
+}
+
+function escapeRubyString(value) {
+  return JSON.stringify(value)
+    .slice(1, -1)
+    .replace(/#(?=[{@$])/g, '\\#')
+}
+
+function rubyString(value) {
+  return `"${escapeRubyString(decodeHtmlEntities(value))}"`
+}
+
+function decodeHtmlEntities(value) {
+  return value.replace(CHARACTER_REFERENCE_PATTERN, (reference, hex, decimal, name) => {
+    if (hex || decimal) {
+      const codePoint = Number.parseInt(hex ?? decimal, hex ? 16 : 10)
+      if (
+        !Number.isInteger(codePoint) ||
+        codePoint === 0 ||
+        codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        return '\uFFFD'
+      }
+
+      return String.fromCodePoint(codePoint)
+    }
+
+    return HTML_NAMED_CHARACTER_REFERENCES[name]?.characters ?? reference
+  })
+}
+
+function rubyOffset(source, byteOffset) {
+  return new TextDecoder().decode(new TextEncoder().encode(source).subarray(0, byteOffset)).length
+}
+
+function rubyNodes(source, callback) {
+  const parsed = Herb.parseRuby(source)
+  if (parsed.errors?.length) return false
+  visitNodes(parsed.value, callback)
+  return true
+}
+
+function erbRubySource(source, erb) {
+  return source.slice(erb.rubyStart, erb.rubyEnd)
+}
+
+function rubyLocation(source, erb, location) {
+  const rubySource = erbRubySource(source, erb)
+  const start = erb.rubyStart + rubyOffset(rubySource, location.startOffset)
+  const end = erb.rubyStart + rubyOffset(rubySource, location.startOffset + location.length)
+  return {start, end}
+}
+
+function constantPathName(node) {
+  if (node?.constructor?.name === 'ConstantReadNode') return node.name
+  if (node?.constructor?.name === 'ConstantPathNode') {
+    const parent = constantPathName(node.parent)
+    return parent ? `${parent}::${node.name}` : null
+  }
+  return null
+}
+
+function hasBoxArgument(call) {
+  return (
+    call.arguments_?.arguments_?.some(
+      argument =>
+        ['HashNode', 'KeywordHashNode'].includes(argument.constructor.name) &&
+        argument.elements?.some(
+          element =>
+            element.constructor.name === 'AssocNode' &&
+            element.key.constructor.name === 'SymbolNode' &&
+            element.key.unescaped?.value === 'box',
+        ),
+    ) ?? false
+  )
 }
 
 function parseAttributes(tag) {
@@ -211,6 +358,7 @@ function componentArguments(tag, kind) {
 
   const argumentsList = []
   const defaultTag = kind === 'label' ? 'span' : kind === 'button' ? 'button' : tag.name
+  if (kind === 'label' && !['span', 'summary', 'a', 'div'].includes(tag.name)) return null
   if (tag.name !== defaultTag) argumentsList.push(`tag: :${tag.name}`)
 
   const classes = classAttribute?.value?.split(/\s+/).filter(Boolean) ?? []
@@ -218,6 +366,14 @@ function componentArguments(tag, kind) {
   const remainingClasses = []
   const handled = new Set()
   const mappedClasses = new Set()
+  const consumedClasses = {
+    button: new Set(['btn']),
+    label: new Set(['Label']),
+    flash: new Set(['flash']),
+    close: new Set(['close-button']),
+    clipboard: new Set(),
+    include: new Set(),
+  }[kind]
   const mapClass = (name, key, value) => {
     if (classes.includes(name) && !handled.has(key)) {
       classArguments.push(`${key}: ${value}`)
@@ -276,7 +432,7 @@ function componentArguments(tag, kind) {
   }
 
   for (const className of classes) {
-    if (className === 'btn' || className === 'Label' || className === 'flash' || className === 'close-button') continue
+    if (consumedClasses.has(className)) continue
     if (mappedClasses.has(className)) continue
 
     const utility = className.match(/^([mp][trblxy]?)-(\d+)$/)
@@ -286,7 +442,7 @@ function componentArguments(tag, kind) {
       remainingClasses.push(className)
     }
   }
-  if (remainingClasses.length) classArguments.push(`classes: ${JSON.stringify(remainingClasses.join(' '))}`)
+  if (remainingClasses.length) classArguments.push(`classes: ${rubyString(remainingClasses.join(' '))}`)
 
   const allowedAttributes = {
     button: new Set(['disabled', 'type', 'href', 'name', 'value', 'tabindex']),
@@ -313,14 +469,20 @@ function componentArguments(tag, kind) {
           if (value === 'button') continue
           argumentsList.push(`type: :${value}`)
         } else {
-          argumentsList.push(`${name}: ${erbInterpolation(value)}`)
+          const argumentValue = erbInterpolation(value)
+          if (argumentValue === null) return null
+          argumentsList.push(`${name}: ${argumentValue}`)
         }
       }
     } else if (name === 'data-test-selector' && value !== undefined) {
-      argumentsList.push(`test_selector: ${erbInterpolation(value)}`)
+      const argumentValue = erbInterpolation(value)
+      if (argumentValue === null) return null
+      argumentsList.push(`test_selector: ${argumentValue}`)
     } else if (name.startsWith('aria-') || name.startsWith('data-')) {
       if (boolean || value === undefined) return null
-      argumentsList.push(systemArgument(name, erbInterpolation(value)))
+      const argumentValue = erbInterpolation(value)
+      if (argumentValue === null) return null
+      argumentsList.push(systemArgument(name, argumentValue))
     } else {
       return null
     }
@@ -333,21 +495,7 @@ function componentArguments(tag, kind) {
 }
 
 function closingElement(source, tag) {
-  const pattern = new RegExp(`<\\/?${tag.name}\\b[^>]*>`, 'gi')
-  pattern.lastIndex = tag.end
-  let depth = 1
-  let match
-
-  while ((match = pattern.exec(source))) {
-    if (match[0].startsWith('</')) {
-      depth -= 1
-      if (depth === 0) return {start: match.index, end: pattern.lastIndex}
-    } else if (!match[0].endsWith('/>')) {
-      depth += 1
-    }
-  }
-
-  return null
+  return tag.close
 }
 
 function componentMigrationRule(ruleName, component, message, kind, matches, block = true) {
@@ -397,6 +545,10 @@ function componentMigrationRule(ruleName, component, message, kind, matches, blo
         }
 
         let args = componentArguments(tag, kind)
+        if (kind === 'clipboard') {
+          const names = new Set(parseAttributes(tag).map(attribute => attribute.name))
+          if ((!names.has('for') && !names.has('value')) || !names.has('aria-label')) args = null
+        }
         if (kind === 'flash' && /[<>]/.test(inner)) args = null
 
         if (kind === 'close') {
@@ -410,7 +562,7 @@ function componentMigrationRule(ruleName, component, message, kind, matches, blo
             ?.slice(1)
             .find(Boolean)
           if (!iconCall || (!tagLabel && !iconLabel)) args = null
-          else if (!tagLabel) args = [args, `"aria-label": ${iconLabel}`].filter(Boolean).join(', ')
+          else if (!tagLabel && args !== null) args = [args, `"aria-label": ${iconLabel}`].filter(Boolean).join(', ')
         }
 
         const replacement =
@@ -484,7 +636,7 @@ const rules = {
     const findings = []
     const componentDeprecations = getDeprecations(context)
     for (const erb of erbTags(source)) {
-      const ruby = erb.source.replace(/^<%[=#-]?/, '').replace(/%>$/, '')
+      const ruby = erbRubySource(source, erb)
       for (const deprecation of componentDeprecations) {
         if (ruby.includes(deprecation.component)) {
           findings.push({
@@ -530,10 +682,7 @@ const rules = {
     'Primer::Beta::ClipboardCopy',
     'Replace `<clipboard-copy>` with `Primer::Beta::ClipboardCopy`.',
     'clipboard',
-    tag =>
-      tag.name === 'clipboard-copy' &&
-      /\b(?:for|value)\s*=/.test(tag.attributes) &&
-      /\baria-label\s*=/.test(tag.attributes),
+    tag => tag.name === 'clipboard-copy',
   ),
 
   CloseButtonComponentMigrationCounter: componentMigrationRule(
@@ -607,35 +756,75 @@ const rules = {
 
   TwoColumnLayoutMigrationCounter: sourceRule('primer-two-column-layout-migration', source => {
     const findings = []
-    for (const tag of htmlTags(source)) {
-      if (tag.name !== 'div' || !classNames(tag.attributes).some(name => /^container-(?:xl|lg|md|sm)$/.test(name)))
-        continue
-      const remainder = source.slice(tag.end)
-      const columns = [
-        ...remainder.matchAll(
-          /<div\b[^<>]*\bclass\s*=\s*["'][^"']*\bcol(?:-(?:xl|lg|md|sm))?-(\d{1,2})(?:-max)?[^"']*["'][^<>]*>/gi,
-        ),
-      ]
-      if (columns.length >= 2 && columns.length <= 3) {
-        findings.push({
-          start: tag.start,
-          end: tag.end,
-          message: 'Consider using `Primer::Alpha::Layout` for this two-column layout.',
-        })
-      }
+    const tags = htmlTags(source)
+    const tagForElement = element => {
+      if (!(element.open_tag instanceof HTMLOpenTagNode)) return null
+      const start = offsetForPosition(source, element.open_tag.location.start)
+      return tags.find(tag => tag.start === start)
     }
+    const columnWidths = element => {
+      if (!(element.open_tag instanceof HTMLOpenTagNode)) return null
+      if (getTagLocalName(element.open_tag) !== 'div') return null
+
+      const widths = new Map()
+      for (const className of classNames(tagForElement(element)?.attributes)) {
+        const match = className.match(/^col(?:-(xl|lg|md|sm))?-(\d{1,2})(?:-max)?$/)
+        if (match) widths.set(match[1] ?? 'all', Number(match[2]))
+      }
+
+      const breakpoint = ['all', 'sm', 'md', 'lg', 'xl'].find(name => widths.has(name))
+      return breakpoint ? widths.get(breakpoint) : null
+    }
+
+    visitNodes(parsedDocument(source), element => {
+      if (!(element instanceof HTMLElementNode) || !(element.open_tag instanceof HTMLOpenTagNode)) return
+      if (getTagLocalName(element.open_tag) !== 'div') return
+
+      const tag = tagForElement(element)
+      if (!tag || !classNames(tag.attributes).some(name => /^container-(?:xl|lg|md|sm)$/.test(name))) return
+
+      let children = element.body.filter(child => child instanceof HTMLElementNode)
+      if (
+        children.length === 1 &&
+        children[0].open_tag instanceof HTMLOpenTagNode &&
+        classNames(tagForElement(children[0])?.attributes).includes('d-flex')
+      ) {
+        children = children[0].body.filter(child => child instanceof HTMLElementNode)
+      }
+
+      const columns = children.map(columnWidths)
+      if (columns.length !== 2 || columns.some(width => width === null || width === undefined)) return
+
+      const [sidebar, main] = [...columns].sort((a, b) => a - b)
+      if (sidebar < 2 || sidebar > 4 || main < 8 || main > 10) return
+
+      findings.push({
+        start: tag.start,
+        end: tag.end,
+        message: 'Consider using `Primer::Alpha::Layout` for this two-column layout.',
+      })
+    })
     return findings
   }),
 
   SuperInComponentTemplates: sourceRule(
     'primer-super-in-component-templates',
-    source =>
-      matchErb(
-        source,
-        erb => /\bsuper\b/.test(erb),
-        'Avoid calling `super` in component templates; call `render_parent` instead.',
-        erb => erb.replace(/\bsuper\b/, 'render_parent'),
-      ),
+    source => {
+      const findings = []
+      for (const erb of erbTags(source)) {
+        const ruby = erbRubySource(source, erb)
+        rubyNodes(ruby, node => {
+          if (node.constructor.name !== 'ForwardingSuperNode') return
+          const range = rubyLocation(source, erb, node.keywordLoc)
+          findings.push({
+            ...range,
+            message: 'Avoid calling `super` in component templates; call `render_parent` instead.',
+            replacement: 'render_parent',
+          })
+        })
+      }
+      return findings
+    },
     true,
   ),
 
@@ -657,13 +846,29 @@ const rules = {
 
   IconButtonComponent: sourceRule(
     'primer-icon-button-component-migration',
-    source =>
-      matchErb(
-        source,
-        erb => /Primer::IconButton/.test(erb),
-        '`Primer::IconButton` is deprecated. Use `Primer::Beta::IconButton` instead.',
-        erb => erb.replaceAll('Primer::IconButton', 'Primer::Beta::IconButton'),
-      ),
+    source => {
+      const findings = []
+      for (const erb of erbTags(source)) {
+        const ruby = erbRubySource(source, erb)
+        rubyNodes(ruby, node => {
+          if (
+            node.constructor.name !== 'CallNode' ||
+            node.name !== 'new' ||
+            constantPathName(node.receiver) !== 'Primer::IconButton'
+          ) {
+            return
+          }
+
+          const range = rubyLocation(source, erb, node.receiver.location)
+          findings.push({
+            ...range,
+            message: '`Primer::IconButton` is deprecated. Use `Primer::Beta::IconButton` instead.',
+            replacement: hasBoxArgument(node) ? null : 'Primer::Beta::IconButton',
+          })
+        })
+      }
+      return findings
+    },
     true,
   ),
 
