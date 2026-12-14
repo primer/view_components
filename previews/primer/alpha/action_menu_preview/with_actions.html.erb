@@ -13,5 +13,11 @@
   ) %>
 <% end %>
 <script data-for="alert-item">
-  document.getElementById(document.currentScript.dataset.for).addEventListener('click', () => alert('Foo'))
+  {
+    const id = document.currentScript.dataset.for
+    // Wait for action-menu to add its disabled-item guard before this listener.
+    window.addEventListener('load', () => {
+      document.getElementById(id).addEventListener('click', () => alert('Foo'))
+    })
+  }
 </script>
