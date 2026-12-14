@@ -100,10 +100,50 @@ test('detects deprecated component markup and Ruby tag syntax', () => {
   assert.equal(ruby.output.offenses.length, 1)
 })
 
+test('matches deprecated Ruby APIs by syntax rather than substring', () => {
+  const deprecatedComponents = new customRules.DeprecatedComponentsCounter().check(
+    '<%= "Primer::BlankslateComponent" %><%= render Primer::BlankslateComponent.new %>',
+  )
+  const truncate = new customRules.TruncateComponent()
+  const deprecatedTruncate = truncate.check('<%= Primer::Truncate.new %>')
+  const unrelatedTruncate = truncate.check('<%= Primer::TruncateHelper.new %>')
+
+  assert.equal(deprecatedComponents.length, 1)
+  assert.equal(deprecatedTruncate.length, 1)
+  assert.equal(unrelatedTruncate.length, 0)
+})
+
+test('detects deprecated Flash arguments on Flash constructors, including ERB blocks', () => {
+  const rule = new customRules.MigrateDeprecatedFlashArguments()
+  const unrelated = rule.check('<%= [Primer::Beta::Flash.new, another_call(spacious: true)] %>')
+  const block = rule.check('<%= render Primer::Beta::Flash.new(spacious: true) do %>Flash<% end %>')
+
+  assert.equal(unrelated.length, 0)
+  assert.equal(block.length, 1)
+})
+
+test('matches Ruby migration arguments without matching similar strings or names', () => {
+  assert.equal(
+    lint('primer-details-menu-migration', '<%= component(tag: :"details-menu") %>').output.offenses.length,
+    1,
+  )
+  assert.equal(
+    lint('primer-details-menu-migration', '<%= component(tag: :"other-details-menu") %>').output.offenses.length,
+    0,
+  )
+  assert.equal(lint('primer-tooltipped-migration', '<%= component(classes: "tooltipped") %>').output.offenses.length, 1)
+  assert.equal(
+    lint('primer-tooltipped-migration', '<%= component(classes: "not-tooltipped") %>').output.offenses.length,
+    0,
+  )
+})
+
 test('does not interpret an unrelated attribute as a component class', () => {
   const offenses = new customRules.FlashMigrationCounter().check('<div data-class="flash">Content</div>')
+  const classInTitle = new customRules.FlashMigrationCounter().check(`<div title='class="flash"'>Content</div>`)
 
   assert.equal(offenses.length, 0)
+  assert.equal(classInTitle.length, 0)
 })
 
 test('supports Herb autofixes with exact source ranges', () => {
@@ -123,6 +163,21 @@ test('parses quoted greater-than signs in component opening tags', () => {
   assert.equal(
     autofix('LabelComponentMigrationCounter', source),
     `${prefix}<%= render Primer::Beta::Label.new(title: "1 > 0") do %>Label<% end %>`,
+  )
+})
+
+test('uses parsed attributes for component classes and selector expressions', () => {
+  assert.equal(
+    autofix('LabelComponentMigrationCounter', `<span class="Label" title="class='flash'">Text</span>`),
+    `<%= render Primer::Beta::Label.new(title: "class='flash'") do %>Text<% end %>`,
+  )
+  assert.equal(
+    autofix('LabelComponentMigrationCounter', `<span class="Label" <%= test_selector("O'Reilly") %>>Text</span>`),
+    `<%= render Primer::Beta::Label.new(test_selector: "O'Reilly") do %>Text<% end %>`,
+  )
+  assert.equal(
+    autofix('LabelComponentMigrationCounter', `<span class="Label" title="<%= test_selector('name') %>">Text</span>`),
+    `<%= render Primer::Beta::Label.new(title: test_selector('name')) do %>Text<% end %>`,
   )
 })
 
@@ -163,6 +218,14 @@ test('rewrites only Ruby super calls', () => {
   )
   assert.equal(new customRules.SuperInComponentTemplates().check('<%= "super"; :super %>').length, 0)
   assert.equal(new customRules.SuperInComponentTemplates().check('<% super("super") %>').length, 0)
+
+  const nestedSource = '<% if visible? %><%= super %><% end %>'
+  const [nestedOffense] = new customRules.SuperInComponentTemplates().check(nestedSource)
+  assert.ok(nestedOffense)
+  assert.equal(
+    new customRules.SuperInComponentTemplates().autofix(nestedOffense, nestedSource),
+    '<% if visible? %><%= render_parent %><% end %>',
+  )
 })
 
 test('rewrites only IconButton constructor receivers and preserves box calls', () => {
@@ -173,6 +236,14 @@ test('rewrites only IconButton constructor receivers and preserves box calls', (
   assert.equal(
     new customRules.IconButtonComponent().autofix(offense, source),
     '<%= "Primer::IconButton"; Primer::IconButtonGroup.new; Primer::Beta::IconButton.new %>',
+  )
+
+  const blockSource = '<%= render Primer::IconButton.new do %>Icon<% end %>'
+  const [blockOffense] = new customRules.IconButtonComponent().check(blockSource)
+  assert.ok(blockOffense)
+  assert.equal(
+    new customRules.IconButtonComponent().autofix(blockOffense, blockSource),
+    '<%= render Primer::Beta::IconButton.new do %>Icon<% end %>',
   )
 
   const withBox = '<%= Primer::IconButton.new(icon: :x, box: true) %>'
@@ -255,6 +326,24 @@ test('limits two-column layout detection to its own children and widths', () => 
       '<div class="container-xl"><div class="d-flex"><div class="col-md-3"></div><div class="col-md-9"></div></div></div>',
     ).length,
     1,
+  )
+})
+
+test('allows literal angle brackets in Flash text while keeping markup diagnostic-only', () => {
+  assert.equal(
+    autofix('FlashMigrationCounter', '<div class="flash">1 &lt; 2 > 0</div>'),
+    '<%= render Primer::Alpha::Banner.new do %>1 &lt; 2 > 0<% end %>',
+  )
+  assert.equal(autofix('FlashMigrationCounter', '<div class="flash"><span>Markup</span></div>'), null)
+})
+
+test('parses CloseButton icon labels without rejecting apostrophes', () => {
+  assert.equal(
+    autofix(
+      'CloseButtonComponentMigrationCounter',
+      `<button class="close-button"><%= octicon(:x, aria: {label: "Don't close"}) %></button>`,
+    ),
+    `<%= render Primer::Beta::CloseButton.new("aria-label": "Don't close") %>`,
   )
 })
 
