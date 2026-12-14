@@ -37,7 +37,7 @@ Starting from view_components root directory
 2. Change directory to `/demo/` and run `bin/dev` - Runs the rails server for lookbook.
 3. Visit [http://127.0.0.1:4000/](http://127.0.0.1:4000/).
 
-Give each element a unique ID within a preview, including grouped examples. In **All themes**, the layout prefixes IDs and their local references for each theme. Single-theme previews keep the original IDs.
+Give each element a unique ID within a preview, including grouped examples. In **All themes**, the layout prefixes IDs and their local references for each theme. Content that `include-fragment` loads later gets the same prefix. Single-theme previews keep the original IDs.
 
 Use element-relative lookups in preview scripts. If a script needs IDs, put them in a space-separated `data-preview-ids` attribute on the script. Read `document.currentScript.dataset.previewIds` instead of hard-coding IDs in JavaScript.
 

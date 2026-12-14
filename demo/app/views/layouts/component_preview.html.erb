@@ -20,9 +20,9 @@
   <body>
     <div id="component-preview">
       <% if params.dig(:lookbook, :display, :theme) == "all" || params.dig(:theme) == "all" %>
-        <div class="theme-wrap">
+        <div class="theme-wrap" data-preview-id-references="<%= ApplicationHelper::PREVIEW_ID_REFERENCES.join(" ") %>">
           <% color_themes.each do |theme| %>
-            <div class="preview-wrap" <%= color_theme_attributes(theme) %>>
+            <div class="preview-wrap" data-preview-theme="<%= theme %>" <%= color_theme_attributes(theme) %>>
               <%= preview_for_theme(yield, theme) %>
               <div class="theme-name"><%= theme %></div>
             </div>

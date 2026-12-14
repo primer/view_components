@@ -24,4 +24,5 @@
 // Example: Import a stylesheet in app/frontend/index.css
 // import '~/index.css'
 
+import '../preview_for_theme'
 import '../../../../app/components/primer/primer'
