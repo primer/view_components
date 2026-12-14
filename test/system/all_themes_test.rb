@@ -93,6 +93,51 @@ class AllThemesTest < System::TestCase
     end
   end
 
+  def test_a_country_choice_updates_the_region_in_its_theme
+    visit_all_themes("forms", :multi_input_form)
+
+    theme = all(".preview-wrap")[1]
+    theme.find("label", text: "Canada").click
+
+    theme.assert_selector "input[name=country][value=CA]:checked"
+    theme.assert_selector "select[data-name=provinces]"
+    theme.assert_no_selector "select[data-name=states]"
+    assert_selector "input[name=country]:checked", count: 1
+    assert_selector "select[data-name=provinces]", count: 1
+    assert_selector "select[data-name=states]", count: 6
+  end
+
+  def test_an_overlay_opens_and_closes_the_dialog_in_its_theme
+    visit_all_themes(Primer::Alpha::Dialog, :dialog_inside_overlay)
+
+    theme = all(".preview-wrap")[1]
+    theme.find_button("Show overlay").click
+    theme.assert_selector "dialog[open]"
+    assert_selector "dialog[open]", count: 1
+
+    theme.find("dialog[open]").find_button("Cancel").click
+    assert_no_selector "dialog[open]"
+  end
+
+  def test_a_details_toggle_announces_in_its_theme
+    visit_all_themes(Primer::Beta::Button, :summary_as_button)
+
+    theme = all(".preview-wrap")[1]
+    theme.find("summary").click
+
+    theme.assert_selector "[role=status]", text: "A wrapping `details` tag", visible: :all
+    assert_selector "[role=status]", text: "A wrapping `details` tag", count: 1, visible: :all
+  end
+
+  def test_a_relative_time_update_changes_the_tooltip_in_its_theme
+    visit_all_themes(Primer::Beta::RelativeTime, :link_with_tooltip)
+
+    execute_script(%(document.querySelectorAll(".preview-wrap relative-time")[1].setAttribute("datetime", "2021-06-15T12:00:00Z")))
+
+    all(".preview-wrap")[1].assert_selector "tool-tip", text: "2021", visible: :all
+    assert_selector "tool-tip", text: "2021", count: 1, visible: :all
+  end
+
   def test_an_individual_theme_keeps_the_original_ids
     visit("/rails/view_components/primer/alpha/check_box/with_caption?theme=dark")
 
@@ -103,8 +148,10 @@ class AllThemesTest < System::TestCase
 
   private
 
-  def visit_all_themes(component, scenario, **params)
-    path = component.name.delete_prefix("Primer::").underscore
+  # Pass a component class, or a preview path such as "forms" for previews without one.
+  def visit_all_themes(preview, scenario, **params)
+    component = preview if preview.is_a?(Class)
+    path = component ? component.name.delete_prefix("Primer::").underscore : preview
     visit("/rails/view_components/primer/#{path}/#{scenario}?#{params.merge(theme: :all).to_query}")
     assert_selector ".preview-wrap", count: 7
 
