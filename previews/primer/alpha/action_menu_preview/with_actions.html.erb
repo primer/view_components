@@ -12,9 +12,9 @@
     disabled: disable_items
   ) %>
 <% end %>
-<script data-for="alert-item">
+<script data-preview-ids="alert-item">
   {
-    const id = document.currentScript.dataset.for
+    const id = document.currentScript.dataset.previewIds
     // Wait for action-menu to add its disabled-item guard before this listener.
     window.addEventListener('load', () => {
       document.getElementById(id).addEventListener('click', () => alert('Foo'))

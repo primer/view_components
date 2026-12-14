@@ -39,7 +39,7 @@ Starting from view_components root directory
 
 Give each element a unique ID within a preview, including grouped examples. In **All themes**, the layout prefixes IDs and their local references for each theme. Content that `include-fragment` loads later gets the same prefix. Single-theme previews keep the original IDs.
 
-Use element-relative lookups in preview scripts. If a script needs IDs, put them in a space-separated `data-preview-ids` attribute on the script. Read `document.currentScript.dataset.previewIds` instead of hard-coding IDs in JavaScript.
+Use element-relative lookups in preview scripts. If a script needs IDs, put them in a space-separated `data-preview-ids` attribute on the script, or on the element for an inline event handler. Read `document.currentScript.dataset.previewIds`, or `this.dataset.previewIds` in the handler, instead of hard-coding IDs in JavaScript.
 
 ## Running tests
 
