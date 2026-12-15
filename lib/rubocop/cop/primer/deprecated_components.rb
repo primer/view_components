@@ -3,7 +3,7 @@
 require "rubocop"
 require "json"
 require "parser/current"
-require_relative "../../../primer/view_components/linters/helpers/deprecated_components_helpers"
+require "primer/deprecations"
 
 module RuboCop
   module Cop
@@ -22,8 +22,6 @@ module RuboCop
       # good
       # Primer::Alpha::Tooltip.new(:foo)
       class DeprecatedComponents < BaseCop
-        include ERBLint::Linters::Helpers::DeprecatedComponentsHelpers
-
         def on_send(node)
           return unless node.source.include?("Primer::")
 
@@ -34,6 +32,14 @@ module RuboCop
         end
 
         private
+
+        def deprecated_components
+          ::Primer::Deprecations.deprecated_components
+        end
+
+        def message(component_name)
+          ::Primer::Deprecations.deprecation_message(component_name)
+        end
 
         # Converts a string to acceptable rubocop-ast pattern syntax
         def pattern(component)

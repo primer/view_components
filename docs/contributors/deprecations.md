@@ -6,7 +6,19 @@ Components within PVC should be marked as deprecated by updating `lib/primer/dep
 
 For integration with other apps and services, a developer may provide a custom yaml file or call the deprecations API directly, to register a custom deprecated component.
 
-yaml file:
+Use `lib/primer/deprecations.yml` to register custom deprecations for Herb and Ruby:
+
+```yml
+deprecations:
+  - component: 'Some::Component::Name'
+    autocorrect: false
+    replacement: 'Another::Component::Here'
+    guide: 'https://example.com/some/guide'
+```
+
+Herb reads this file from the consuming application's project root and merges its entries with Primer's built-in deprecations. A custom entry for an existing component overrides the built-in entry. Register the file with the Ruby API as well if the application needs the deprecation at runtime or in RuboCop.
+
+The Ruby API remains available for runtime and RuboCop use:
 
 ```rb
 Primer::Deprecations.register("path/to/custom_deprecations.yml")
@@ -47,7 +59,7 @@ options.
   * Optional
   * Type: boolean
   * Default: false
-  * Whether or not this deprecations can be autocorrected with `erb_lint -a`
+  * Whether the Ruby deprecation cop can autocorrect this deprecation. It does not enable Herb autofixing.
 
 * replacement:
   * Optional
@@ -88,18 +100,18 @@ configurations for more information.
 3. A non-autocorrectable deprecation, with a replacement component and migration guide
 
 ```yml
-  - component: "Primer::ButtonComponent"
-    autocorrect: false
-    replacement: "Primer::Beta::Button"
-    guide: "https://example.com/button_component"
+- component: 'Primer::ButtonComponent'
+  autocorrect: false
+  replacement: 'Primer::Beta::Button'
+  guide: 'https://example.com/button_component'
 ```
 
 4. A non-autocorrectable deprecation, without a replacement component, and with a guide to alternatives
 
 ```yml
-  - component: "Primer::DeprecatedComponent"
-    autocorrect: false
-    guide: "https://example.com/dropdown_menu_alternatives"
+- component: 'Primer::DeprecatedComponent'
+  autocorrect: false
+  guide: 'https://example.com/dropdown_menu_alternatives'
 ```
 
 ### Valid and Invalid Deprecation Configurations
@@ -108,7 +120,7 @@ Not all configurations, based on the available settings, are allowed. Here is a
 list of what combinations are and are not valid.
 
 | HAS REPLACEMENT | CAN AUTOCORRECT | HAS GUIDE | VALID? |
-|-----------------|-----------------|-----------|--------|
+| --------------- | --------------- | --------- | ------ |
 | true            | true            | true      | YES    |
 | true            | true            | false     | YES    |
 | true            | false           | true      | YES    |

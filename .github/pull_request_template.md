@@ -45,6 +45,12 @@ Closes # (type the GitHub issue number after #)
 - **No new axe scan violation** - This change does not introduce any new [axe scan](https://thehub.github.com/epd/engineering/dev-practicals/frontend/accessibility/readiness-routine/development/#axe-scans) violations.
 - **New axe violation** - This change introduces a new [axe scan](https://thehub.github.com/epd/engineering/dev-practicals/frontend/accessibility/readiness-routine/development/#axe-scans) violation. Please describe why the violation cannot be resolved below.
 
+To test this branch in Lookbook, select **Code** on this pull request, then **Codespaces**, then create a codespace. Lookbook starts automatically when you open the codespace in your browser or VS Code.
+
+To create a codespace from a branch in this repository, use the badge and select the branch. The creation page defaults to `main`.
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/primer/view_components)
+
 ### Merge checklist
 
 - [ ] Added/updated tests

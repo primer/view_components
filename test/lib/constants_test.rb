@@ -10,6 +10,10 @@ class Primer::ViewComponents::ConstantsTest < Minitest::Test
     )
 
     assert_equal tag_options, %w[button a summary clipboard-copy]
+    assert_equal(
+      Primer::ViewComponents::Constants.get(component: "Primer::Beta::BaseButton", constant: "DEFAULT_TAG"),
+      tag_options.first
+    )
   end
 
   def test_get_symbolizes_array_elements

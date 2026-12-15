@@ -1,4 +1,35 @@
 #! /bin/bash
 
-echo $$ > tmp/pids/css.pid
-exec npm run build:css -- --watch
+set -e
+
+mkdir -p tmp/pids
+if [ -n "${PRIMER_DEV_CONTAINER:-}" ] && [ -z "${CI:-}" ]; then
+  ready_file=tmp/pids/css-ready
+  rm -f "$ready_file"
+  echo $$ > tmp/pids/css.pid
+  watcher=""
+  cleanup() {
+    rm -f "$ready_file"
+    if [ -n "$watcher" ]; then
+      kill -TERM "$watcher" 2>/dev/null || true
+      wait "$watcher" 2>/dev/null || true
+    fi
+  }
+  trap cleanup EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  mkdir -p app/assets/builds
+  npm run build:css
+
+  npm run build:css -- --watch &
+  watcher=$!
+  printf '%s\n' "$$" > "$ready_file"
+  status=0
+  wait "$watcher" || status=$?
+  watcher=""
+  exit "$status"
+else
+  echo $$ > tmp/pids/css.pid
+  exec npm run build:css -- --watch
+fi
