@@ -2,6 +2,22 @@
 
 The easiest way to get started contributing to Primer ViewComponents is with [Codespaces](https://github.com/features/codespaces), Codespace environments come fully set up for development.
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/primer/view_components?quickstart=1)
+
+You can use Lookbook entirely in your browser. You do not need to install VS Code or set up Ruby locally.
+
+Open the codespace in your browser to start Lookbook automatically. If the preview does not open, select **Open in Browser** for port **4000** in the **Ports** tab.
+
+If GitHub tries to open desktop VS Code, visit [Your codespaces](https://github.com/codespaces). Open the codespace's **...** menu, select **Open in**, then **Open in Browser**.
+
+To test a pull request, select **Code** on the pull request, then **Codespaces**, then create a codespace on its branch.
+
+To share the preview, change the visibility of port 4000 in the **Ports** tab.
+
+If Lookbook does not start, check `log/codespaces-lookbook.log` for the startup error.
+
+In a devcontainer, use `script/dev --debug` to run Rails interactively. The script manages Overmind options for Lookbook.
+
 ## Setup for local development
 
 1. Clone `git@github.com:primer/view_components.git`
@@ -25,7 +41,7 @@ Starting from view_components root directory
 
 Before running tests make sure you run `bundle exec rake docs:preview`, this will build all the code examples used for accessibility and system tests.
 
-- `script/test` runs the full test suite
-- `script/test <file>` runs all the tests in one file
-- `script/test <file>:<line>` runs the test defined on the specified line of a file
-- `script/test '<glob>'` runs tests in all the files matching the glob
+* `script/test` runs the full test suite
+* `script/test <file>` runs all the tests in one file
+* `script/test <file>:<line>` runs the test defined on the specified line of a file
+* `script/test '<glob>'` runs tests in all the files matching the glob

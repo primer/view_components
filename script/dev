@@ -1,8 +1,78 @@
 #!/usr/bin/env bash
 
-if ! command -v overmind &> /dev/null
-then
+if ! command -v overmind &> /dev/null; then
   echo "Please install overmind."
+  exit 1
+fi
+
+if [[ -z "${PRIMER_DEV_CONTAINER:-}" || -n "${CI:-}" ]]; then
+  # Gems
+  bundle config set --local path 'vendor/bundle'
+  bundle check || bundle install
+  npm install --ignore-scripts
+
+  # Set up demo
+  pushd demo
+  bundle config set --local path 'vendor/bundle'
+  bundle check || bundle install
+  npm install --ignore-scripts
+  popd
+
+  ./script/stop-existing-processes || exit "$?"
+
+  if [[ "${1:-}" == "-d" || "${1:-}" == "--debug" ]]; then
+    debug=1
+    shift
+  fi
+
+  if [ -n "$debug" ]; then
+    # start vite and css processes in the background
+    overmind start --daemonize --processes vite,css
+
+    # ensure we cleanup tmp files and overmind
+    function cleanup {
+      echo "Shutting down..."
+      popd
+      overmind stop
+    }
+
+    trap cleanup EXIT
+
+    pushd demo
+    bin/rails server -p 4000
+  else
+    exec overmind start "$@"
+  fi
+  exit
+fi
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/lookbook.sh"
+
+debug=""
+if [[ "${1:-}" == "-d" || "${1:-}" == "--debug" ]]; then
+  debug=1
+  shift
+fi
+if [ "$#" -ne 0 ]; then
+  echo "In a devcontainer, script/dev accepts only --debug (or -d)." >&2
+  exit 1
+fi
+
+if [ "${LOOKBOOK_START_LOCK_HELD:-}" != "1" ]; then
+  lockfile=$(git rev-parse --git-path lookbook-start.lock)
+  exec 9>"$lockfile"
+  lookbook_acquire_lock
+fi
+if lookbook_ready && [ -z "$debug" ]; then
+  echo "Lookbook is already running at http://localhost:4000/lookbook/"
+  exit 0
+fi
+
+if lookbook_port_occupied && ! lookbook_rails_ready; then
+  echo "Port 4000 is in use by a service that is not Primer ViewComponents." >&2
   exit 1
 fi
 
@@ -18,28 +88,86 @@ bundle check || bundle install
 npm install --ignore-scripts
 popd
 
-./script/stop-existing-processes
+./script/stop-existing-processes --managed
 
-while [[ "$#" > 0 ]]; do case $1 in
-  -d|--debug) debug="1"; shift;;
-esac; done
+overmind_pid=""
+rails_pid=""
+socket=./.overmind.sock
+stop_server() {
+  trap - EXIT
+  trap '' INT TERM
+  if ! lookbook_acquire_lock; then
+    echo "Could not reacquire the Lookbook startup lock for shutdown." >&2
+  fi
+
+  if [ -n "$rails_pid" ]; then
+    kill -TERM "$rails_pid" 2>/dev/null || true
+  fi
+  if [ -n "$overmind_pid" ]; then
+    if kill -0 "$overmind_pid" 2>/dev/null; then
+      kill -TERM "$overmind_pid" 2>/dev/null || true
+    fi
+    wait "$overmind_pid" 2>/dev/null || true
+  fi
+  if [ -n "$rails_pid" ]; then
+    wait "$rails_pid" 2>/dev/null || true
+  fi
+  exec 9>&-
+}
+trap 'stop_server; exit 130' INT
+trap 'stop_server; exit 143' TERM
+trap stop_server EXIT
+
+processes=vite,css,web
+if [ -n "$debug" ]; then
+  processes=vite,css
+fi
+# Keep terminal signals away from Overmind until the wrapper holds the lock.
+setsid overmind start --daemonize=false --network unix --socket "$socket" \
+  --procfile "$LOOKBOOK_ROOT/Procfile" --root "$LOOKBOOK_ROOT" \
+  --processes "$processes" --ignored-processes= --formation= 9>&- </dev/null &
+overmind_pid=$!
 
 if [ -n "$debug" ]; then
-  # start vite and css processes in the background
-  overmind start --daemonize --processes vite,css
+  lookbook_wait_for_assets 300 "$overmind_pid"
+  (
+    cd "$LOOKBOOK_ROOT/demo"
+    exec 9>&-
+    exec bin/rails server -p 4000
+  ) <&0 &
+  rails_pid=$!
+  debug_deadline=$((SECONDS + 300))
+  while kill -0 "$rails_pid" 2>/dev/null && kill -0 "$overmind_pid" 2>/dev/null; do
+    if lookbook_ready; then
+      flock -u 9
+      break
+    fi
+    if [ "$SECONDS" -ge "$debug_deadline" ]; then
+      echo "Timed out waiting for Lookbook to become ready." >&2
+      exit 1
+    fi
+    sleep 0.2
+  done
 
-  # ensure we cleanup tmp files and overmind
-  function cleanup {
-    echo "Shutting down..."
-    popd
-    overmind stop
-    rm .overmind.sock
-  }
-
-  trap cleanup EXIT
-
-  pushd demo
-  bin/rails server -p 4000
-else
-  exec overmind start "$@"
+  while kill -0 "$rails_pid" 2>/dev/null && kill -0 "$overmind_pid" 2>/dev/null; do
+    sleep 0.2
+  done
+  status=0
+  if ! kill -0 "$overmind_pid" 2>/dev/null; then
+    wait "$overmind_pid" || status=$?
+    overmind_pid=""
+    echo "Lookbook assets stopped while Rails was in debug mode." >&2
+    if [ "$status" -eq 0 ]; then status=1; fi
+  else
+    wait "$rails_pid" || status=$?
+    rails_pid=""
+  fi
+  exit "$status"
 fi
+
+lookbook_wait_for_server "$overmind_pid"
+flock -u 9
+status=0
+wait "$overmind_pid" || status=$?
+trap - EXIT
+exit "$status"

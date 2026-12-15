@@ -1,4 +1,7 @@
 #! /bin/bash
 
-./script/stop-existing-processes
+if [[ -z "${PRIMER_DEV_CONTAINER:-}" || -n "${CI:-}" ]]; then
+  ./script/stop-existing-processes
+fi
+
 exec npx playwright test --workers 6

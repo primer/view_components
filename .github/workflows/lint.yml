@@ -55,23 +55,6 @@ jobs:
     - name: Lint with Rubocop
       run: script/rubocop --format github
 
-  erblint:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-    - name: Get changed files
-      id: changed-files
-      uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96
-      with:
-        files: |
-          app/components/**/*.erb
-    - uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: '3.3'
-        bundler-cache: true
-    - name: Lint with ERB Lint
-      run: script/erblint --format github
-
   eslint:
     runs-on: ubuntu-latest
     steps:
@@ -121,7 +104,8 @@ jobs:
       with:
         node-version: 24
         cache: 'npm'
-    - name: Lint with Herb
+    - name: Test and lint with Herb
       run: |
         npm ci
+        npm run test:herb-rules
         npm run lint:herb

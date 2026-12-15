@@ -16,6 +16,7 @@ Rails.application.routes.draw do
     root "home#index"
 
     get "/healthz", to: "health#index"
+    get "/healthz/primer-view-components", to: "health#readiness"
 
     mount Primer::ViewComponents::Engine, at: "/"
   end

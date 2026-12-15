@@ -3,10 +3,26 @@ framework: actionview
 
 linter:
   failLevel: warning
-  # Preserve existing ERB Lint, erblint-github, and Herb checks.
+  # Keep the existing Herb checks and Primer migration rules explicit.
   rules:
     all:
       enabled: false
+    primer-button-component-migration:
+      enabled: true
+    primer-deprecated-components:
+      enabled: true
+    primer-details-menu-migration:
+      enabled: true
+    primer-flash-component-migration:
+      enabled: true
+    primer-icon-button-component-migration:
+      enabled: true
+    primer-label-component-migration:
+      enabled: true
+    primer-tooltipped-migration:
+      enabled: true
+    primer-truncate-component-migration:
+      enabled: true
     a11y-avoid-generic-link-text:
       enabled: true
     a11y-disabled-attribute:
@@ -56,6 +72,8 @@ linter:
     herb-disable-comment-missing-rules:
       enabled: true
     herb-disable-comment-no-duplicate-rules:
+      enabled: true
+    herb-disable-comment-out-of-date:
       enabled: true
     herb-disable-comment-no-redundant-all:
       enabled: true
