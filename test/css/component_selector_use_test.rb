@@ -37,7 +37,8 @@ IGNORED_PREVIEWS = {
 # ensure all of the classes used by components are valid, checking against the
 # available selectors in component-specific CSS
 class ComponentSelectorUseTest < System::TestCase
-  parallelize workers: 2
+  # Capybara releases its reserved port before Puma binds it; forked workers can choose the same port.
+  parallelize workers: 1
 
   extend Primer::RenderPreview
   include Primer::RenderPreview

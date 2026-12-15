@@ -14,20 +14,20 @@ If the change requires a lot of updates or you’re unsure of the consequences o
 
    For arguments add `DEPRECATED` before the YARD argument description, for components update the `status` value to `:deprecated`.
 
-3. Write an ERB linter to detect and fix uses of old functionality
+3. Add or update a Herb rule to detect uses of old functionality
 
-   This will make it easier to find uses of the old functionality in github.com. Our ERB linters also have autocorrection logic so we can automate migrations where possible. [See our linting guide for details on how to write linters](./linting.md).
+   Herb supports custom rules and safe autofixes to find and migrate old functionality. [See our linting guide for details on how to write rules](./linting.md).
 
 4. Make a release and upgrade the Primer ViewComponents library in github.com
 5. Migrate uses in github.com to new functionality
 
-   To use your linter run:
+   To run the Herb linter with Primer's custom rules:
 
    ```bash
-   bin/bundle exec erb_lint --enable-linters LinterName -a app/views app/components app/packages
+   npm run lint:herb -- app/views app/components app/packages
    ```
 
-   You can also enable your linter globally by adding it to [`.erb_lint.yml`](https://github.com/github/github/blob/master/.erb_lint.yml).
+   Enable a migration rule in `.herb.yml` and use `npm run lint:herb:fix` for supported fixes.
 
    If the migrations result in a lot of changes it’s best to split them up into multiple pull requests. [Here’s an example script for drafting pull requests by codeowners](https://github.com/primer/view_components/pull/972#discussion_r784217378).
 

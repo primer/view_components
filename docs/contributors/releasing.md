@@ -38,6 +38,8 @@ If you’ve released a version of the library that introduces significant visual
 
 [Process TBC]
 
-## Docs deployment
+## Documentation and Lookbook
 
-The [documentation site](https://primer.style/view-components) and [Lookbook](https://primer.style/view-components/lookbook) are automatically deployed by GitHub Action workflows when changes are made to the `main` branch. The documentation site is deployed with GitHub Pages (aliased from [https://primer.github.io/view_components/](https://primer.github.io/view_components/)) and Lookbook is deployed with Azure as it relies on a live Rails server (aliased from [view-components-storybook.eastus.cloudapp.azure.com](https://view-components-storybook.eastus.cloudapp.azure.com)).
+Find Rails component documentation on [Primer](https://primer.style/product/getting-started/rails/components/).
+
+Run Lookbook in [GitHub Codespaces](https://github.com/primer/view_components#run-lookbook-in-codespaces) to preview components. For release smoke tests, create the codespace from the release pull request.

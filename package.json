@@ -16,6 +16,7 @@
       "import": "./static/classnames.js",
       "require": "./static/classnames.cjs"
     },
+    "./herb-rules": "./herb/rules.mjs",
     "./app/*": {
       "types": "./app/*.d.ts",
       "default": "./app/*"
@@ -41,6 +42,9 @@
     "static/classnames.js",
     "static/classnames.cjs",
     "static/classnames.d.ts",
+    "lib/primer/deprecations.yml",
+    "herb/",
+    ".herb/rules/",
     "app/assets/**/*",
     "app/components/primer/**/*.js",
     "app/components/primer/**/*.css",
@@ -54,6 +58,8 @@
     "prepare": "script/build-assets",
     "lint": "npm run lint:stylelint && npm run lint:eslint && npm run lint:herb",
     "lint:herb": "herb-lint",
+    "lint:herb:fix": "herb-lint --fix",
+    "test:herb-rules": "node --test test/herb/*.test.mjs",
     "lint:stylelint": "stylelint --rd -q 'app/components/**/*.pcss'",
     "lint:stylelint:fix": "npm run lint:stylelint --  --fix",
     "lint:eslint": "eslint 'app/components/**/*.ts'",
@@ -76,7 +82,8 @@
     "@github/tab-container-element": "^3.1.2",
     "@oddbird/popover-polyfill": "^0.5.2",
     "@primer/behaviors": "^1.10.3",
-    "@primer/live-region-element": "^0.8.0"
+    "@primer/live-region-element": "^0.8.0",
+    "yaml": "^2.9.1"
   },
   "peerDependencies": {
     "@primer/primitives": "10.x || 11.x"
