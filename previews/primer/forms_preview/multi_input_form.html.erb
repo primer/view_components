@@ -1,14 +1,11 @@
-<script type="text/javascript">
-  window.addEventListener('load', function () {
-    document.querySelector('input#country_us').onclick = function() {
-      document.querySelector('primer-multi-input').activateField('states');
-    };
-
-    document.querySelector('input#country_ca').onclick = function() {
-      document.querySelector('primer-multi-input').activateField('provinces');
-    };
-  }, false);
-</script>
 <%= primer_form_with(url: primer_view_components.multi_index_path(format: :json)) do |f| %>
   <%= render(MultiInputForm.new(f)) %>
 <% end %>
+<script>
+  {
+    const form = document.currentScript.previousElementSibling
+    const region = form.querySelector('primer-multi-input')
+    form.querySelector('[name="country"][value="US"]').onclick = () => region.activateField('states')
+    form.querySelector('[name="country"][value="CA"]').onclick = () => region.activateField('provinces')
+  }
+</script>

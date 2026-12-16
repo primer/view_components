@@ -37,6 +37,10 @@ Starting from view_components root directory
 2. Change directory to `/demo/` and run `bin/dev` - Runs the rails server for lookbook.
 3. Visit [http://127.0.0.1:4000/](http://127.0.0.1:4000/).
 
+Give each element a unique ID within a preview, including grouped examples. In **All themes**, the layout prefixes IDs and their local references for each theme. Content that `include-fragment` loads later gets the same prefix. Single-theme previews keep the original IDs.
+
+Use element-relative lookups in preview scripts. If a script needs IDs, put them in a space-separated `data-preview-ids` attribute on the script, or on the element for an inline event handler. Read `document.currentScript.dataset.previewIds`, or `this.dataset.previewIds` in the handler, instead of hard-coding IDs in JavaScript.
+
 ## Running tests
 
 Before running tests make sure you run `bundle exec rake docs:preview`, this will build all the code examples used for accessibility and system tests.
