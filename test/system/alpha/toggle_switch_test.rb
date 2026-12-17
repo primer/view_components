@@ -147,6 +147,23 @@ module Alpha
                       0.5
     end
 
+    def test_status_icons_are_vertically_centered_on_the_track
+      [:default, :small].each do |size|
+        { "[data-target='toggle-switch.loadingSpinner']" => "[data-target='toggle-switch.loadingSpinner'] svg",
+          "[data-target='toggle-switch.errorIcon']" => "[data-target='toggle-switch.errorIcon']" }.each do |target, icon|
+          visit_preview(size)
+
+          unhide(find(target, visible: :hidden))
+          assert_selector(icon)
+
+          assert_in_delta vertical_center(find(".ToggleSwitch-track")),
+                          vertical_center(find(icon)),
+                          0.1,
+                          "#{icon} is not centered on the track in the #{size} preview"
+        end
+      end
+    end
+
     private
 
     # The status icons are hidden with the `hidden` attribute. `hidden` is an HTMLElement IDL
