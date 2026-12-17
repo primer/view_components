@@ -109,7 +109,7 @@ class PrimerBetaMarkdownTest < Minitest::Test
       role: "group", aria: { labelledby: "unordered-task-list-label" }
     )
     content = helper.safe_join([label, group])
-    copies = helper.color_themes.map { |theme| helper.markdown_task_list_ids_for_theme(content, theme) }
+    copies = helper.color_themes.map { |theme| helper.preview_for_theme(content, theme) }
     rendered = render_inline(Primer::Beta::Markdown.new) { helper.safe_join(copies) }
     checkbox_ids = rendered.css("input[type='checkbox']").map { |input| input["id"] }
 

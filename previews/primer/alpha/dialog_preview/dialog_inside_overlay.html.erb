@@ -11,10 +11,11 @@
   <% end %>
 <% end %>
 
-<script>
-  document.getElementById('overlay-show-first-overlay')?.addEventListener('click', e => {
-    setTimeout(() => {
-      document.getElementById('first-overlay').querySelector('button')?.click()
-    });
-  });
+<script data-preview-ids="overlay-show-first-overlay first-overlay">
+  {
+    const [trigger, overlay] = document.currentScript.dataset.previewIds.split(' ').map(id => document.getElementById(id))
+    trigger.addEventListener('click', () => {
+      setTimeout(() => overlay.querySelector('button')?.click())
+    })
+  }
 </script>
