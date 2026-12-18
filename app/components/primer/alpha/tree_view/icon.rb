@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class Icon < Primer::Component
+        status :deprecated
+
         # @param system_arguments [Hash] The arguments accepted by <%= link_to_component(Primer::Beta::Octicon) %>.
         def initialize(**system_arguments)
           @system_arguments = system_arguments

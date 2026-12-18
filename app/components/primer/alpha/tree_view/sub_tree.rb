@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class SubTree < Primer::Component
+        status :deprecated
+
         # @!parse
         #   # Adds an leaf node to the tree. Leaf nodes are nodes that do not have children.
         #   #

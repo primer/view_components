@@ -38,7 +38,7 @@ module Primer
     class MultiInput < Primer::Component
       # @!parse include Primer::Forms::Dsl::InputMethods
 
-      status :alpha
+      status :deprecated
 
       # @!method initialize
       #

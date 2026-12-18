@@ -2,7 +2,10 @@
 
 module Primer
   module Alpha
+    # A tree of files and directories.
     class FileTreeView < TreeView
+      status :deprecated
+
       def with_file(**system_arguments, &block)
         with_leaf(**system_arguments, component_klass: FileNode, &block)
       end
