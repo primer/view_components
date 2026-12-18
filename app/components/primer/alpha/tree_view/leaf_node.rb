@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class LeafNode < Primer::Component
+        status :deprecated
+
         # @!parse
         #   # Adds a leading visual icon rendered to the left of the node's label.
         #   #
@@ -78,7 +80,7 @@ module Primer
             data: { "node-type": "leaf" }
           )
 
-          @node = Primer::Alpha::TreeView::Node.new(**@system_arguments)
+          @node = Primer::Alpha::TreeView::Node.new(**@system_arguments) # rubocop:disable Primer/ComponentNameMigration
         end
 
         private

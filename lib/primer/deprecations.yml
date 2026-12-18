@@ -68,3 +68,66 @@ deprecations:
     autocorrect: false
     replacement: "Primer::Beta::Truncate"
     guide: "https://primer.style/guides/rails/migration-guides/primer-truncate"
+
+  - component: "Primer::Alpha::ButtonMarketing"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#buttonmarketing"
+
+  - component: "Primer::Alpha::FileTreeView"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::FileTreeView::DirectoryNode"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::FileTreeView::FileNode"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::FormButton"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#formbutton-multiinput-and-submitbutton"
+
+  - component: "Primer::Alpha::MultiInput"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#formbutton-multiinput-and-submitbutton"
+
+  - component: "Primer::Alpha::SkeletonBox"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#skeletonbox"
+
+  - component: "Primer::Alpha::SubmitButton"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#formbutton-multiinput-and-submitbutton"
+
+  - component: "Primer::Alpha::TreeView"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::Icon"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::IconPair"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::LeadingAction"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::LeafNode"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::LoadingFailureMessage"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::Node"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::SkeletonLoader"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::SpinnerLoader"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::SubTree"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::SubTreeContainer"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::SubTreeNode"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"
+
+  - component: "Primer::Alpha::TreeView::Visual"
+    guide: "https://github.com/primer/view_components/blob/main/docs/contributors/alpha-component-deprecations.md#treeview-and-filetreeview"

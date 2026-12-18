@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class Visual < Primer::Component
+        status :deprecated
+
         # @param id [String] This visual's HTML ID.
         # @param visual [ViewComponent::Base] A renderable component like an instance of <%= link_to_component(Primer::Beta::Octicon) %> to render as the visual.
         # @param label [String] Text describing this visual that will be visible only to screen readers.
