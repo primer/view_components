@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.55.0
+
+### Minor Changes
+
+- [#4299](https://github.com/primer/view_components/pull/4299) [`77e61d7`](https://github.com/primer/view_components/commit/77e61d72d557655cd11d127b948212ea8edcc250) Thanks [@joelhawksley](https://github.com/joelhawksley)! - Use Herb for HTML and ERB checks, including Primer's migration and deprecation rules.
+
+### Patch Changes
+
+- [#4305](https://github.com/primer/view_components/pull/4305) [`33408f8`](https://github.com/primer/view_components/commit/33408f839dda36a5748addf79e13de8e6ea50ca3) Thanks [@gabrielhl](https://github.com/gabrielhl)! - Remove the half-pixel top margin from `.ToggleSwitch-statusIcon` so the loading spinner and error icon are vertically centered on the switch track
+
+- [#4264](https://github.com/primer/view_components/pull/4264) [`4051692`](https://github.com/primer/view_components/commit/40516926f2be8bf0fa242ce757bba802fb3e269f) Thanks [@tay1orjones](https://github.com/tay1orjones)! - The checkbox keyboard focus outline keeps a 2px gap and continues to use the theme focus token.
+
+  Primitives 11.10.1 supplies the dimmed theme's corrected default focus color.
+
+  The options preview uses unique checkbox IDs to preserve the label associations.
+
+- [#4298](https://github.com/primer/view_components/pull/4298) [`62159ba`](https://github.com/primer/view_components/commit/62159ba5ab5d0502345b58b6d710a1ee1c7a207d) Thanks [@dylanatsmith](https://github.com/dylanatsmith)! - Prevent NavList and ActionList trailing action buttons from shrinking in narrow containers.
+
 ## 0.54.0
 
 ### Minor Changes
