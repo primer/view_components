@@ -2527,7 +2527,7 @@
   {
     "name": "button_marketing",
     "component": "ButtonMarketing",
-    "status": "alpha",
+    "status": "deprecated",
     "lookup_path": "primer/alpha/button_marketing",
     "examples": [
       {
@@ -3699,7 +3699,7 @@
   {
     "name": "file_tree_view",
     "component": "FileTreeView",
-    "status": "alpha",
+    "status": "deprecated",
     "lookup_path": "primer/alpha/file_tree_view",
     "examples": [
       {
@@ -4848,7 +4848,7 @@
   {
     "name": "multi_input",
     "component": "MultiInput",
-    "status": "alpha",
+    "status": "deprecated",
     "lookup_path": "primer/alpha/multi_input",
     "examples": [
       {
@@ -6370,7 +6370,7 @@
   {
     "name": "skeleton_box",
     "component": "SkeletonBox",
-    "status": "alpha",
+    "status": "deprecated",
     "lookup_path": "primer/alpha/skeleton_box",
     "examples": [
       {
@@ -7951,7 +7951,7 @@
   {
     "name": "tree_view",
     "component": "TreeView",
-    "status": "alpha",
+    "status": "deprecated",
     "lookup_path": "primer/alpha/tree_view",
     "examples": [
       {

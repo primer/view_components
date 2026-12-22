@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class LoadingFailureMessage < Primer::Component
+        status :deprecated
+
         DEFAULT_TEXT = "Something went wrong"
         DEFAULT_RETRY_BUTTON_LABEL = "Retry"
 
