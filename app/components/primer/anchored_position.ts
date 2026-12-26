@@ -200,7 +200,9 @@ const {
       state.intersectionObserver = new IntersectionObserverCtor(entries => {
         for (const entry of entries) {
           const target = entry.target as AnchoredPositionElement
-          if (entry.isIntersecting && state.connectedAnchors.has(target)) {
+          // An entry can be delivered after its popover has closed.
+          const isClosedPopover = target.hasAttribute('popover') && !isPopoverOpen(target)
+          if (entry.isIntersecting && !isClosedPopover && state.connectedAnchors.has(target)) {
             state.anchors.add(target)
             syncResizeObservation(doc, state, target)
             syncGlobalObservers(doc, state)
