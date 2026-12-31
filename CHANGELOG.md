@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 0.55.0
+
+### Minor Changes
+
+- [#4299](https://github.com/primer/view_components/pull/4299) [`77e61d7`](https://github.com/primer/view_components/commit/77e61d72d557655cd11d127b948212ea8edcc250) Thanks [@joelhawksley](https://github.com/joelhawksley)! - Use Herb for HTML and ERB checks, including Primer's migration and deprecation rules.
+
+### Patch Changes
+
+- [#4288](https://github.com/primer/view_components/pull/4288) [`92045c5`](https://github.com/primer/view_components/commit/92045c5e46a1737243f3a2273c90d4b5789f83dc) Thanks [@mattcosta7](https://github.com/mattcosta7)! - `ActionBarElement` skips redundant DOM writes and the focus zone rebuild when an update doesn't change which items are visible. This removes the second focus zone rebuild each action bar did on page load and on every resize or scroll back into view that didn't change overflow. Keyboard navigation now keeps the last focused item when such an update happens, instead of resetting to the first item.
+
+- [#4305](https://github.com/primer/view_components/pull/4305) [`33408f8`](https://github.com/primer/view_components/commit/33408f839dda36a5748addf79e13de8e6ea50ca3) Thanks [@gabrielhl](https://github.com/gabrielhl)! - Remove the half-pixel top margin from `.ToggleSwitch-statusIcon` so the loading spinner and error icon are vertically centered on the switch track
+
+- [#4264](https://github.com/primer/view_components/pull/4264) [`4051692`](https://github.com/primer/view_components/commit/40516926f2be8bf0fa242ce757bba802fb3e269f) Thanks [@tay1orjones](https://github.com/tay1orjones)! - The checkbox keyboard focus outline keeps a 2px gap and continues to use the theme focus token.
+
+  Primitives 11.10.1 supplies the dimmed theme's corrected default focus color.
+
+  The options preview uses unique checkbox IDs to preserve the label associations.
+
+- [#4300](https://github.com/primer/view_components/pull/4300) [`f63fa06`](https://github.com/primer/view_components/commit/f63fa0605d820cbd8f23974552ebfc1956619b8d) Thanks [@mattcosta7](https://github.com/mattcosta7)! - Optimize `<tool-tip>` and `<anchored-position>` runtime overhead by sharing tooltip stylesheets and document event listeners, guarding closed-tooltip focus/key handlers, skipping eager updates for closed `<anchored-position popover>` elements, and detaching global scroll/resize observers when no anchors are active.
+
+- [#4298](https://github.com/primer/view_components/pull/4298) [`62159ba`](https://github.com/primer/view_components/commit/62159ba5ab5d0502345b58b6d710a1ee1c7a207d) Thanks [@dylanatsmith](https://github.com/dylanatsmith)! - Prevent NavList and ActionList trailing action buttons from shrinking in narrow containers.
+
 ## 0.54.0
 
 ### Minor Changes
