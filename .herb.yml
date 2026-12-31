@@ -11,6 +11,13 @@ linter:
       enabled: true
     primer-deprecated-components:
       enabled: true
+      # Keep the deprecated trees and their previews working until removal.
+      exclude:
+        - app/components/primer/alpha/tree_view/*.html.erb
+        - app/views/primer/view_components/tree_view_items/*.html_fragment.erb
+        - previews/primer/alpha/file_tree_view_preview/*.html.erb
+        - previews/primer/alpha/multi_input_preview/playground.html.erb
+        - previews/primer/alpha/tree_view_preview/*.html.erb
     primer-details-menu-migration:
       enabled: true
     primer-flash-component-migration:

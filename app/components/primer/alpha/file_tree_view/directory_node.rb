@@ -3,7 +3,10 @@
 module Primer
   module Alpha
     class FileTreeView
+      # A directory in a file tree.
       class DirectoryNode < TreeView::SubTreeNode
+        status :deprecated
+
         def initialize(icon_arguments: nil, expanded_icon_arguments: nil, collapsed_icon_arguments: nil, **system_arguments)
           @expanded_icon_arguments = expanded_icon_arguments || icon_arguments || {}
           @collapsed_icon_arguments = collapsed_icon_arguments || icon_arguments || {}

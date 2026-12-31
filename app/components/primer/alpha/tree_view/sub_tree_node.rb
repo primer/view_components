@@ -8,6 +8,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class SubTreeNode < Primer::Component
+        status :deprecated
+
         DEFAULT_SELECT_STRATEGY = :mixed_descendants
         SELECT_STRATEGIES = [
           :self,
@@ -149,7 +151,7 @@ module Primer
             **sub_tree_arguments
           )
 
-          @node = Primer::Alpha::TreeView::Node.new(
+          @node = Primer::Alpha::TreeView::Node.new( # rubocop:disable Primer/ComponentNameMigration
             **@system_arguments,
             path: @sub_tree.path,
             node_variant: node_variant

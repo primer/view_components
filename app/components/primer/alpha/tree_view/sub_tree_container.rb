@@ -6,6 +6,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class SubTreeContainer < Primer::Component
+        status :deprecated
+
         # The path to this node
         #
         # @return [Array<String>]

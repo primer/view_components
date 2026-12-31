@@ -15,7 +15,7 @@ module Primer
     #     end
     #   end
     class FormButton < Primer::Component
-      status :alpha
+      status :deprecated
 
       # @!method initialize
       #

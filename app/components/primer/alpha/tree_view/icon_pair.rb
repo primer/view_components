@@ -9,6 +9,8 @@ module Primer
       # This component is part of the <%= link_to_component(Primer::Alpha::TreeView) %> component and should
       # not be used directly.
       class IconPair < Primer::Component
+        status :deprecated
+
         # The expanded icon.
         #
         # @param system_arguments [Hash] The arguments accepted by <%= link_to_component(Primer::Alpha::TreeView::Icon) %>.

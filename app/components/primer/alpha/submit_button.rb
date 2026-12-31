@@ -15,7 +15,7 @@ module Primer
     #     end
     #   end
     class SubmitButton < Primer::Component
-      status :alpha
+      status :deprecated
 
       # @!method initialize
       #

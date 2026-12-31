@@ -6,6 +6,8 @@ module Primer
     # @accessibility
     #   Setting the tag argument to `:a` requires you to pass in an `href` attribute.
     class ButtonMarketing < Primer::Component
+      status :deprecated
+
       DEFAULT_SCHEME = :default
       SCHEME_MAPPINGS = {
         DEFAULT_SCHEME => "",

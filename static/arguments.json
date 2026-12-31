@@ -686,7 +686,7 @@
   },
   {
     "component": "ButtonMarketing",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "ButtonMarketing",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/button_marketing.rb",
@@ -1157,7 +1157,7 @@
   },
   {
     "component": "FileTreeView",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "FileTreeView",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/file_tree_view.rb",
@@ -1185,7 +1185,7 @@
   },
   {
     "component": "FileTreeView::DirectoryNode",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "FileTreeViewDirectoryNode",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/file_tree_view/directory_node.rb",
@@ -1194,7 +1194,7 @@
   },
   {
     "component": "FileTreeView::FileNode",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "FileTreeViewFileNode",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/file_tree_view/file_node.rb",
@@ -1203,7 +1203,7 @@
   },
   {
     "component": "FormButton",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "FormButton",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/form_button.rb",
@@ -1524,7 +1524,7 @@
   },
   {
     "component": "MultiInput",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "MultiInput",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/multi_input.rb",
@@ -2584,7 +2584,7 @@
   },
   {
     "component": "SkeletonBox",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "SkeletonBox",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/skeleton_box.rb",
@@ -2698,7 +2698,7 @@
   },
   {
     "component": "SubmitButton",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "SubmitButton",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/submit_button.rb",
@@ -3282,7 +3282,7 @@
   },
   {
     "component": "TreeView",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeView",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view.rb",
@@ -3310,7 +3310,7 @@
   },
   {
     "component": "TreeView::Icon",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewIcon",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/icon.rb",
@@ -3326,7 +3326,7 @@
   },
   {
     "component": "TreeView::IconPair",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewIconPair",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/icon_pair.rb",
@@ -3348,7 +3348,7 @@
   },
   {
     "component": "TreeView::LeadingAction",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewLeadingAction",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/leading_action.rb",
@@ -3364,7 +3364,7 @@
   },
   {
     "component": "TreeView::LeafNode",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewLeafNode",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/leaf_node.rb",
@@ -3386,7 +3386,7 @@
   },
   {
     "component": "TreeView::LoadingFailureMessage",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewLoadingFailureMessage",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/loading_failure_message.rb",
@@ -3414,7 +3414,7 @@
   },
   {
     "component": "TreeView::Node",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewNode",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/node.rb",
@@ -3478,7 +3478,7 @@
   },
   {
     "component": "TreeView::SkeletonLoader",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewSkeletonLoader",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/skeleton_loader.rb",
@@ -3506,7 +3506,7 @@
   },
   {
     "component": "TreeView::SpinnerLoader",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewSpinnerLoader",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/spinner_loader.rb",
@@ -3528,7 +3528,7 @@
   },
   {
     "component": "TreeView::SubTree",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewSubTree",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/sub_tree.rb",
@@ -3550,7 +3550,7 @@
   },
   {
     "component": "TreeView::SubTreeContainer",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewSubTreeContainer",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/sub_tree_container.rb",
@@ -3578,7 +3578,7 @@
   },
   {
     "component": "TreeView::SubTreeNode",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewSubTreeNode",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/sub_tree_node.rb",
@@ -3630,7 +3630,7 @@
   },
   {
     "component": "TreeView::Visual",
-    "status": "alpha",
+    "status": "deprecated",
     "a11y_reviewed": false,
     "short_name": "TreeViewVisual",
     "source": "https://github.com/primer/view_components/tree/main/app/components/primer/alpha/tree_view/visual.rb",

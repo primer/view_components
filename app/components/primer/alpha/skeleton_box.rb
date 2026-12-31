@@ -5,7 +5,7 @@ module Primer
     # A SkeletonBox provides a placeholder for non-text, non-Avatar elements (e.g., hero images)
     # that are still loading. You can adjust width and height to match the content's dimensions.
     class SkeletonBox < Primer::Component
-      status :alpha
+      status :deprecated
 
       # @param height [String] Any valid CSS height.
       # @param width [String] Any valid CSS width.
