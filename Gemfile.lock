@@ -258,7 +258,7 @@ GEM
     terminal-table (4.0.0)
       unicode-display_width (>= 1.1.1, < 4)
     thor (1.5.0)
-    timecop (0.9.11)
+    timecop (0.9.12)
     tsort (0.2.0)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
@@ -291,7 +291,7 @@ GEM
     websocket-extensions (0.2.0)
     xpath (3.2.0)
       nokogiri (~> 1.8)
-    yard (0.9.45)
+    yard (0.9.49)
     zeitwerk (2.8.3)
 
 PLATFORMS
@@ -337,7 +337,7 @@ DEPENDENCIES
   view_component (= 4.25.0)
   vite_rails (~> 3.11)
   webmock
-  yard (~> 0.9.45)
+  yard (~> 0.9.49)
 
 BUNDLED WITH
    2.6.9
