@@ -255,7 +255,7 @@ GEM
     oj (3.17.3)
       bigdecimal (>= 3.0)
       ostruct (>= 0.2)
-    openssl (4.0.2)
+    openssl (4.1.0)
     os (1.1.4)
     ostruct (0.6.3)
     pp (0.6.4)
