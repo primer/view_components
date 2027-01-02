@@ -915,6 +915,49 @@ module Alpha
       assert_match(/\d+px/, result["closedTopAfterOpen"])
     end
 
+    def test_closed_anchored_position_ignores_late_intersection
+      visit_preview(:default)
+
+      result = evaluate_script(<<~JS)
+        (() => {
+          const iframe = document.createElement('iframe')
+          document.body.append(iframe)
+          const origUpdate = window.AnchoredPositionElement.prototype.update
+          let notify
+          iframe.contentWindow.IntersectionObserver = class {
+            constructor(callback) { notify = callback }
+            observe() {}
+            unobserve() {}
+          }
+
+          try {
+            const popover = document.createElement('anchored-position')
+            popover.setAttribute('popover', 'auto')
+            iframe.contentDocument.body.append(popover)
+
+            let updates = 0
+            window.AnchoredPositionElement.prototype.update = () => updates++
+            const notifyIntersection = () => {
+              updates = 0
+              notify([{target: popover, isIntersecting: true}])
+              return updates
+            }
+
+            popover.showPopover()
+            const whileOpen = notifyIntersection()
+            popover.hidePopover()
+            return {whileOpen, afterClose: notifyIntersection()}
+          } finally {
+            window.AnchoredPositionElement.prototype.update = origUpdate
+            iframe.remove()
+          }
+        })()
+      JS
+
+      assert_equal 1, result["whileOpen"]
+      assert_equal 0, result["afterClose"]
+    end
+
     def test_anchored_position_cleans_up_global_listeners_on_disconnect
       visit_preview(:default)
 
